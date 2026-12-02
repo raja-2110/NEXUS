@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "NEXUS Browser Intelligence",
+  "description": "Permission-controlled browser and website intelligence.",
+  "version": "1.0.0",
+  "minimum_chrome_version": "116",
+  "permissions": ["storage", "tabs", "activeTab", "scripting", "notifications", "alarms", "webRequest", "downloads"],
+  "host_permissions": ["http://localhost:8000/*"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "background": {
+    "service_worker": "dist/background/service-worker.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "NEXUS",
+    "default_popup": "popup.html"
+  },
+  "options_page": "options.html"
+}

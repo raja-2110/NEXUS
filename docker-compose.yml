@@ -1,0 +1,89 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-nexus}
+      POSTGRES_USER: ${POSTGRES_USER:-nexus}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nexus}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nexus} -d ${POSTGRES_DB:-nexus}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    ports:
+      - "127.0.0.1:6379:6379"
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    environment:
+      NEXUS_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-nexus}:${POSTGRES_PASSWORD:-nexus}@postgres:5432/${POSTGRES_DB:-nexus}
+      NEXUS_REDIS_URL: redis://redis:6379/0
+      NEXUS_SECRET_KEY: ${NEXUS_SECRET_KEY:-change-this-development-secret}
+      NEXUS_CORS_ORIGINS: http://localhost:5173
+      NEXUS_RATE_LIMIT_MUTATIONS_PER_MINUTE: ${NEXUS_RATE_LIMIT_MUTATIONS_PER_MINUTE:-60}
+      NEXUS_RATE_LIMIT_AUTH_PER_MINUTE: ${NEXUS_RATE_LIMIT_AUTH_PER_MINUTE:-10}
+      NEXUS_RATE_LIMIT_ANALYSIS_PER_MINUTE: ${NEXUS_RATE_LIMIT_ANALYSIS_PER_MINUTE:-30}
+      NEXUS_REQUIRE_HTTPS: ${NEXUS_REQUIRE_HTTPS:-false}
+      NEXUS_ML_MODEL_PATH: ${NEXUS_ML_MODEL_PATH:-}
+      NEXUS_ML_MODEL_ENABLED: ${NEXUS_ML_MODEL_ENABLED:-false}
+      NEXUS_CERTIFICATE_TIMEOUT_SECONDS: ${NEXUS_CERTIFICATE_TIMEOUT_SECONDS:-3}
+      NEXUS_LLM_PROVIDER: ${NEXUS_LLM_PROVIDER:-local}
+      NEXUS_LLM_API_KEY: ${NEXUS_LLM_API_KEY:-}
+      NEXUS_LLM_API_URL: ${NEXUS_LLM_API_URL:-https://api.openai.com/v1/chat/completions}
+      NEXUS_LLM_MODEL: ${NEXUS_LLM_MODEL:-gpt-4o-mini}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  dashboard:
+    build:
+      context: ./dashboard
+      dockerfile: Dockerfile
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:5173:5173"
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    command: ["celery", "-A", "app.workers.tasks.celery_app", "worker", "--beat", "--loglevel=info"]
+    environment:
+      NEXUS_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-nexus}:${POSTGRES_PASSWORD:-nexus}@postgres:5432/${POSTGRES_DB:-nexus}
+      NEXUS_REDIS_URL: redis://redis:6379/0
+      NEXUS_SECRET_KEY: ${NEXUS_SECRET_KEY:-change-this-development-secret}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+
+volumes:
+  postgres-data:

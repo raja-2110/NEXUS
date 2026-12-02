@@ -1,0 +1,730 @@
+{
+  "artifact_format": "nexus-phiusiil-baseline-v1",
+  "model_version": "nexus-phiusiil-20261202T070826Z-0a639fd03aea",
+  "created_at": "2026-12-02T07:08:26.062029+00:00",
+  "selected_model": "random_forest",
+  "selected_model_file": "random_forest.joblib",
+  "feature_names": [
+    "url_length",
+    "hostname_length",
+    "subdomain_count",
+    "query_parameter_count",
+    "https",
+    "punycode",
+    "suspicious_tld",
+    "brand_similarity",
+    "embedded_credentials",
+    "ip_address_host"
+  ],
+  "feature_manifest_version": "nexus-url-feature-manifest-v1",
+  "dataset": {
+    "source": "https://archive.ics.uci.edu/static/public/967/phiusiil+phishing+url+dataset.zip",
+    "license": "CC BY 4.0",
+    "sha256": "0a639fd03aea6308c5b1c10c92aa23c2ce1505447a9137271865cd0badc9a59a",
+    "total_archive_records": 235795,
+    "training_records_used": 235793,
+    "records_excluded": 2,
+    "missing_tld_records_retained": 0
+  },
+  "split": {
+    "method": "PSL registrable-domain grouped 70/15/15",
+    "seed": 42,
+    "counts": {
+      "train": {
+        "registrable_domains": 153762,
+        "records": 165055,
+        "phishing": 70660,
+        "legitimate": 94395,
+        "record_percent": 70.0,
+        "phishing_percent": 42.81
+      },
+      "validation": {
+        "registrable_domains": 21768,
+        "records": 35369,
+        "phishing": 15142,
+        "legitimate": 20227,
+        "record_percent": 15.0,
+        "phishing_percent": 42.8115
+      },
+      "test": {
+        "registrable_domains": 21770,
+        "records": 35369,
+        "phishing": 15142,
+        "legitimate": 20227,
+        "record_percent": 15.0,
+        "phishing_percent": 42.8115
+      }
+    },
+    "zero_registrable_domain_overlap": true,
+    "zero_exact_domain_overlap": true,
+    "exact_domain_overlap_count": 0
+  },
+  "exclusions": [
+    {
+      "canonical_url_sha256": "ac51a96990c0eb199cfb423ebc93f11e9b69bce862d423abac442ce758e5031c",
+      "record_numbers": [
+        36058,
+        84901
+      ],
+      "reason": "Genuinely conflicting canonical normalized URL labels; no source evidence establishes the correct label."
+    }
+  ],
+  "training": {
+    "python": "3.12.3",
+    "sklearn": "1.9.1",
+    "numpy": "2.5.5",
+    "joblib": "1.6.0",
+    "seed": 42,
+    "test_threshold": 0.5,
+    "test_hyperparameter_tuning": false,
+    "test_threshold_optimization": false,
+    "validation_calibration": "reported only; no test-set threshold or hyperparameter optimization"
+  },
+  "validation_results": {
+    "logistic_regression": {
+      "accuracy": 0.9931013034012837,
+      "precision": 0.996732461989864,
+      "recall": 0.9871219125610884,
+      "f1": 0.9919039086867079,
+      "roc_auc": 0.9984081938000001,
+      "pr_auc": 0.9985384576938563,
+      "confusion_matrix": {
+        "tn": 20178,
+        "fp": 49,
+        "fn": 195,
+        "tp": 14947
+      },
+      "false_positive_rate": 0.0024225045730953674,
+      "false_negative_rate": 0.012878087438911636,
+      "per_class": {
+        "legitimate": {
+          "precision": 0.9904285083198351,
+          "recall": 0.9975774954269047,
+          "f1": 0.9939901477832512,
+          "support": 20227
+        },
+        "phishing": {
+          "precision": 0.996732461989864,
+          "recall": 0.9871219125610884,
+          "f1": 0.9919039086867079,
+          "support": 15142
+        }
+      },
+      "calibration": {
+        "brier_score": 0.013604604044303836,
+        "bins": [
+          {
+            "lower": 0.0,
+            "upper": 0.1,
+            "count": 16384,
+            "mean_probability": 0.04298889328337235,
+            "observed_positive_rate": 0.00274658203125
+          },
+          {
+            "lower": 0.1,
+            "upper": 0.2,
+            "count": 3005,
+            "mean_probability": 0.1343281916390801,
+            "observed_positive_rate": 0.00632279534109817
+          },
+          {
+            "lower": 0.2,
+            "upper": 0.3,
+            "count": 640,
+            "mean_probability": 0.23738587267131525,
+            "observed_positive_rate": 0.021875
+          },
+          {
+            "lower": 0.3,
+            "upper": 0.4,
+            "count": 242,
+            "mean_probability": 0.34427655082124253,
+            "observed_positive_rate": 0.21074380165289255
+          },
+          {
+            "lower": 0.4,
+            "upper": 0.5,
+            "count": 102,
+            "mean_probability": 0.4425858398269476,
+            "observed_positive_rate": 0.6470588235294118
+          },
+          {
+            "lower": 0.5,
+            "upper": 0.6,
+            "count": 193,
+            "mean_probability": 0.5494889010677213,
+            "observed_positive_rate": 0.8238341968911918
+          },
+          {
+            "lower": 0.6,
+            "upper": 0.7,
+            "count": 282,
+            "mean_probability": 0.6637247947490613,
+            "observed_positive_rate": 0.9858156028368794
+          },
+          {
+            "lower": 0.7,
+            "upper": 0.8,
+            "count": 1805,
+            "mean_probability": 0.7633294563173849,
+            "observed_positive_rate": 0.9966759002770084
+          },
+          {
+            "lower": 0.8,
+            "upper": 0.9,
+            "count": 1481,
+            "mean_probability": 0.8602558993758765,
+            "observed_positive_rate": 0.9972991222147198
+          },
+          {
+            "lower": 0.9,
+            "upper": 1.0,
+            "count": 11235,
+            "mean_probability": 0.9933440109879516,
+            "observed_positive_rate": 0.9999109924343569
+          }
+        ]
+      },
+      "threshold": 0.5,
+      "evaluation_samples": 35369
+    },
+    "random_forest": {
+      "accuracy": 0.9966071983940739,
+      "precision": 0.9974172185430463,
+      "recall": 0.9946506406022982,
+      "f1": 0.9960320084650486,
+      "roc_auc": 0.9987766475649966,
+      "pr_auc": 0.998842916759961,
+      "confusion_matrix": {
+        "tn": 20188,
+        "fp": 39,
+        "fn": 81,
+        "tp": 15061
+      },
+      "false_positive_rate": 0.001928115884708558,
+      "false_negative_rate": 0.005349359397701757,
+      "per_class": {
+        "legitimate": {
+          "precision": 0.9960037495683063,
+          "recall": 0.9980718841152915,
+          "f1": 0.9970367443698143,
+          "support": 20227
+        },
+        "phishing": {
+          "precision": 0.9974172185430463,
+          "recall": 0.9946506406022982,
+          "f1": 0.9960320084650486,
+          "support": 15142
+        }
+      },
+      "calibration": {
+        "brier_score": 0.0030831597494484905,
+        "bins": [
+          {
+            "lower": 0.0,
+            "upper": 0.1,
+            "count": 19950,
+            "mean_probability": 0.010081654041611153,
+            "observed_positive_rate": 0.003057644110275689
+          },
+          {
+            "lower": 0.1,
+            "upper": 0.2,
+            "count": 219,
+            "mean_probability": 0.1288550463305441,
+            "observed_positive_rate": 0.0319634703196347
+          },
+          {
+            "lower": 0.2,
+            "upper": 0.3,
+            "count": 53,
+            "mean_probability": 0.25105853703191866,
+            "observed_positive_rate": 0.1320754716981132
+          },
+          {
+            "lower": 0.3,
+            "upper": 0.4,
+            "count": 36,
+            "mean_probability": 0.35028440692896184,
+            "observed_positive_rate": 0.1388888888888889
+          },
+          {
+            "lower": 0.4,
+            "upper": 0.5,
+            "count": 11,
+            "mean_probability": 0.45028171977111203,
+            "observed_positive_rate": 0.09090909090909091
+          },
+          {
+            "lower": 0.5,
+            "upper": 0.6,
+            "count": 11,
+            "mean_probability": 0.5217767208775285,
+            "observed_positive_rate": 0.18181818181818182
+          },
+          {
+            "lower": 0.6,
+            "upper": 0.7,
+            "count": 13,
+            "mean_probability": 0.6633935627489314,
+            "observed_positive_rate": 0.07692307692307693
+          },
+          {
+            "lower": 0.7,
+            "upper": 0.8,
+            "count": 10,
+            "mean_probability": 0.778024263986858,
+            "observed_positive_rate": 0.3
+          },
+          {
+            "lower": 0.8,
+            "upper": 0.9,
+            "count": 9,
+            "mean_probability": 0.8640373614695781,
+            "observed_positive_rate": 0.2222222222222222
+          },
+          {
+            "lower": 0.9,
+            "upper": 1.0,
+            "count": 15057,
+            "mean_probability": 0.9999138229295091,
+            "observed_positive_rate": 0.9997343428305772
+          }
+        ]
+      },
+      "threshold": 0.5,
+      "evaluation_samples": 35369
+    },
+    "gradient_boosting": {
+      "accuracy": 0.9784557098023693,
+      "precision": 0.9818388955904034,
+      "recall": 0.967573636243561,
+      "f1": 0.974654071314529,
+      "roc_auc": 0.9955178140991044,
+      "pr_auc": 0.9942499095070481,
+      "confusion_matrix": {
+        "tn": 19956,
+        "fp": 271,
+        "fn": 491,
+        "tp": 14651
+      },
+      "false_positive_rate": 0.013397933455282543,
+      "false_negative_rate": 0.03242636375643904,
+      "per_class": {
+        "legitimate": {
+          "precision": 0.9759866973150095,
+          "recall": 0.9866020665447175,
+          "f1": 0.9812656734031568,
+          "support": 20227
+        },
+        "phishing": {
+          "precision": 0.9818388955904034,
+          "recall": 0.967573636243561,
+          "f1": 0.974654071314529,
+          "support": 15142
+        }
+      },
+      "calibration": {
+        "brier_score": 0.02796680057149728,
+        "bins": [
+          {
+            "lower": 0.0,
+            "upper": 0.1,
+            "count": 16705,
+            "mean_probability": 0.05102310117229509,
+            "observed_positive_rate": 0.0017958695001496557
+          },
+          {
+            "lower": 0.1,
+            "upper": 0.2,
+            "count": 2085,
+            "mean_probability": 0.1239425789387733,
+            "observed_positive_rate": 0.007673860911270983
+          },
+          {
+            "lower": 0.2,
+            "upper": 0.3,
+            "count": 793,
+            "mean_probability": 0.25231235634502175,
+            "observed_positive_rate": 0.1601513240857503
+          },
+          {
+            "lower": 0.3,
+            "upper": 0.4,
+            "count": 334,
+            "mean_probability": 0.334009858496337,
+            "observed_positive_rate": 0.25149700598802394
+          },
+          {
+            "lower": 0.4,
+            "upper": 0.5,
+            "count": 530,
+            "mean_probability": 0.4282685673441738,
+            "observed_positive_rate": 0.44150943396226416
+          },
+          {
+            "lower": 0.5,
+            "upper": 0.6,
+            "count": 119,
+            "mean_probability": 0.5636661423108726,
+            "observed_positive_rate": 0.7647058823529411
+          },
+          {
+            "lower": 0.6,
+            "upper": 0.7,
+            "count": 2395,
+            "mean_probability": 0.6429838138847704,
+            "observed_positive_rate": 0.9703549060542798
+          },
+          {
+            "lower": 0.7,
+            "upper": 0.8,
+            "count": 1044,
+            "mean_probability": 0.7412382439379704,
+            "observed_positive_rate": 0.9195402298850575
+          },
+          {
+            "lower": 0.8,
+            "upper": 0.9,
+            "count": 325,
+            "mean_probability": 0.8551964811734921,
+            "observed_positive_rate": 0.9353846153846154
+          },
+          {
+            "lower": 0.9,
+            "upper": 1.0,
+            "count": 11039,
+            "mean_probability": 0.9901773708158546,
+            "observed_positive_rate": 0.9939306096566718
+          }
+        ]
+      },
+      "threshold": 0.5,
+      "evaluation_samples": 35369
+    }
+  },
+  "test_results": {
+    "logistic_regression": {
+      "accuracy": 0.9928185699341231,
+      "precision": 0.9962666666666666,
+      "recall": 0.9869237881389512,
+      "f1": 0.9915732200915666,
+      "roc_auc": 0.998381600246527,
+      "pr_auc": 0.9985479261765663,
+      "confusion_matrix": {
+        "tn": 20171,
+        "fp": 56,
+        "fn": 198,
+        "tp": 14944
+      },
+      "false_positive_rate": 0.0027685766549661343,
+      "false_negative_rate": 0.013076211861048738,
+      "per_class": {
+        "legitimate": {
+          "precision": 0.9902793460650989,
+          "recall": 0.9972314233450339,
+          "f1": 0.9937432259335895,
+          "support": 20227
+        },
+        "phishing": {
+          "precision": 0.9962666666666666,
+          "recall": 0.9869237881389512,
+          "f1": 0.9915732200915666,
+          "support": 15142
+        }
+      },
+      "calibration": {
+        "brier_score": 0.014595789990336751,
+        "bins": [
+          {
+            "lower": 0.0,
+            "upper": 0.1,
+            "count": 16392,
+            "mean_probability": 0.04261017643163107,
+            "observed_positive_rate": 0.002318204001952172
+          },
+          {
+            "lower": 0.1,
+            "upper": 0.2,
+            "count": 3007,
+            "mean_probability": 0.1339887395451816,
+            "observed_positive_rate": 0.006983704689058862
+          },
+          {
+            "lower": 0.2,
+            "upper": 0.3,
+            "count": 582,
+            "mean_probability": 0.2390471236713452,
+            "observed_positive_rate": 0.02577319587628866
+          },
+          {
+            "lower": 0.3,
+            "upper": 0.4,
+            "count": 251,
+            "mean_probability": 0.3415085071801157,
+            "observed_positive_rate": 0.18326693227091634
+          },
+          {
+            "lower": 0.4,
+            "upper": 0.5,
+            "count": 137,
+            "mean_probability": 0.4432715766096756,
+            "observed_positive_rate": 0.5693430656934306
+          },
+          {
+            "lower": 0.5,
+            "upper": 0.6,
+            "count": 754,
+            "mean_probability": 0.5187756003760033,
+            "observed_positive_rate": 0.9456233421750663
+          },
+          {
+            "lower": 0.6,
+            "upper": 0.7,
+            "count": 314,
+            "mean_probability": 0.6603245337757472,
+            "observed_positive_rate": 0.9745222929936306
+          },
+          {
+            "lower": 0.7,
+            "upper": 0.8,
+            "count": 335,
+            "mean_probability": 0.7570057221812589,
+            "observed_positive_rate": 0.9850746268656716
+          },
+          {
+            "lower": 0.8,
+            "upper": 0.9,
+            "count": 465,
+            "mean_probability": 0.8540102662568967,
+            "observed_positive_rate": 0.9956989247311828
+          },
+          {
+            "lower": 0.9,
+            "upper": 1.0,
+            "count": 13132,
+            "mean_probability": 0.9979805034301,
+            "observed_positive_rate": 1.0
+          }
+        ]
+      },
+      "threshold": 0.5,
+      "evaluation_samples": 35369
+    },
+    "random_forest": {
+      "accuracy": 0.9969464785546666,
+      "precision": 0.998210498409332,
+      "recall": 0.9946506406022982,
+      "f1": 0.9964273900099239,
+      "roc_auc": 0.9988238172478728,
+      "pr_auc": 0.9989960619447557,
+      "confusion_matrix": {
+        "tn": 20200,
+        "fp": 27,
+        "fn": 81,
+        "tp": 15061
+      },
+      "false_positive_rate": 0.0013348494586443863,
+      "false_negative_rate": 0.005349359397701757,
+      "per_class": {
+        "legitimate": {
+          "precision": 0.9960061140969381,
+          "recall": 0.9986651505413556,
+          "f1": 0.997333859978276,
+          "support": 20227
+        },
+        "phishing": {
+          "precision": 0.998210498409332,
+          "recall": 0.9946506406022982,
+          "f1": 0.9964273900099239,
+          "support": 15142
+        }
+      },
+      "calibration": {
+        "brier_score": 0.0029658961520416466,
+        "bins": [
+          {
+            "lower": 0.0,
+            "upper": 0.1,
+            "count": 19938,
+            "mean_probability": 0.009992195185789221,
+            "observed_positive_rate": 0.0031597953656334636
+          },
+          {
+            "lower": 0.1,
+            "upper": 0.2,
+            "count": 229,
+            "mean_probability": 0.12681843465297654,
+            "observed_positive_rate": 0.026200873362445413
+          },
+          {
+            "lower": 0.2,
+            "upper": 0.3,
+            "count": 66,
+            "mean_probability": 0.24923886204626533,
+            "observed_positive_rate": 0.10606060606060606
+          },
+          {
+            "lower": 0.3,
+            "upper": 0.4,
+            "count": 37,
+            "mean_probability": 0.3551347420801282,
+            "observed_positive_rate": 0.10810810810810811
+          },
+          {
+            "lower": 0.4,
+            "upper": 0.5,
+            "count": 11,
+            "mean_probability": 0.4637102953865632,
+            "observed_positive_rate": 0.09090909090909091
+          },
+          {
+            "lower": 0.5,
+            "upper": 0.6,
+            "count": 7,
+            "mean_probability": 0.5291112552697458,
+            "observed_positive_rate": 0.0
+          },
+          {
+            "lower": 0.6,
+            "upper": 0.7,
+            "count": 7,
+            "mean_probability": 0.6714128452638031,
+            "observed_positive_rate": 0.14285714285714285
+          },
+          {
+            "lower": 0.7,
+            "upper": 0.8,
+            "count": 2,
+            "mean_probability": 0.7511437345401202,
+            "observed_positive_rate": 0.5
+          },
+          {
+            "lower": 0.8,
+            "upper": 0.9,
+            "count": 10,
+            "mean_probability": 0.8470725997236782,
+            "observed_positive_rate": 0.4
+          },
+          {
+            "lower": 0.9,
+            "upper": 1.0,
+            "count": 15062,
+            "mean_probability": 0.9999119096596513,
+            "observed_positive_rate": 0.9995352542822998
+          }
+        ]
+      },
+      "threshold": 0.5,
+      "evaluation_samples": 35369
+    },
+    "gradient_boosting": {
+      "accuracy": 0.9645169498713563,
+      "precision": 0.9800871188550093,
+      "recall": 0.9361378945978074,
+      "f1": 0.9576085120756629,
+      "roc_auc": 0.9959387758477667,
+      "pr_auc": 0.9953359387667938,
+      "confusion_matrix": {
+        "tn": 19939,
+        "fp": 288,
+        "fn": 967,
+        "tp": 14175
+      },
+      "false_positive_rate": 0.01423839422554012,
+      "false_negative_rate": 0.06386210540219257,
+      "per_class": {
+        "legitimate": {
+          "precision": 0.9537453362671003,
+          "recall": 0.9857616057744599,
+          "f1": 0.9694892179029003,
+          "support": 20227
+        },
+        "phishing": {
+          "precision": 0.9800871188550093,
+          "recall": 0.9361378945978074,
+          "f1": 0.9576085120756629,
+          "support": 15142
+        }
+      },
+      "calibration": {
+        "brier_score": 0.0257651618618334,
+        "bins": [
+          {
+            "lower": 0.0,
+            "upper": 0.1,
+            "count": 16768,
+            "mean_probability": 0.050705356512352626,
+            "observed_positive_rate": 0.0018487595419847329
+          },
+          {
+            "lower": 0.1,
+            "upper": 0.2,
+            "count": 2067,
+            "mean_probability": 0.1242884237172664,
+            "observed_positive_rate": 0.005321722302854378
+          },
+          {
+            "lower": 0.2,
+            "upper": 0.3,
+            "count": 764,
+            "mean_probability": 0.2502699048040161,
+            "observed_positive_rate": 0.21335078534031413
+          },
+          {
+            "lower": 0.3,
+            "upper": 0.4,
+            "count": 890,
+            "mean_probability": 0.3468625208791572,
+            "observed_positive_rate": 0.7303370786516854
+          },
+          {
+            "lower": 0.4,
+            "upper": 0.5,
+            "count": 417,
+            "mean_probability": 0.43767051026722203,
+            "observed_positive_rate": 0.2685851318944844
+          },
+          {
+            "lower": 0.5,
+            "upper": 0.6,
+            "count": 122,
+            "mean_probability": 0.5627837997267237,
+            "observed_positive_rate": 0.7950819672131147
+          },
+          {
+            "lower": 0.6,
+            "upper": 0.7,
+            "count": 460,
+            "mean_probability": 0.6506998905708171,
+            "observed_positive_rate": 0.8521739130434782
+          },
+          {
+            "lower": 0.7,
+            "upper": 0.8,
+            "count": 426,
+            "mean_probability": 0.7380284996080695,
+            "observed_positive_rate": 0.7535211267605634
+          },
+          {
+            "lower": 0.8,
+            "upper": 0.9,
+            "count": 221,
+            "mean_probability": 0.8576632564475556,
+            "observed_positive_rate": 0.8868778280542986
+          },
+          {
+            "lower": 0.9,
+            "upper": 1.0,
+            "count": 13234,
+            "mean_probability": 0.9926477960683193,
+            "observed_positive_rate": 0.9950884086444007
+          }
+        ]
+      },
+      "threshold": 0.5,
+      "evaluation_samples": 35369
+    }
+  },
+  "selection_rationale": "Highest PR-AUC, with ROC-AUC and deterministically ordered name as tie-breakers."
+}

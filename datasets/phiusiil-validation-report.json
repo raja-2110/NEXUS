@@ -1,0 +1,536 @@
+{
+  "dataset": {
+    "name": "PhiUSIIL Phishing URL (Website)",
+    "uci_id": 967,
+    "version": "UCI dataset 967, last updated 2024-05-12",
+    "license": "CC BY 4.0",
+    "source_page": "https://archive.ics.uci.edu/dataset/967/phiusiil+phishing+url+dataset",
+    "archive_url": "https://archive.ics.uci.edu/static/public/967/phiusiil+phishing+url+dataset.zip",
+    "acquired_at": "2026-12-02T06:23:57.247226+00:00",
+    "validated_at": "2026-12-02T06:30:41.385838+00:00",
+    "original_archive": "datasets/raw/phiusiil-phishing-url-dataset.zip",
+    "sha256": "0a639fd03aea6308c5b1c10c92aa23c2ce1505447a9137271865cd0badc9a59a"
+  },
+  "validation": {
+    "total_records": 235795,
+    "column_count": 56,
+    "columns": [
+      "FILENAME",
+      "URL",
+      "URLLength",
+      "Domain",
+      "DomainLength",
+      "IsDomainIP",
+      "TLD",
+      "URLSimilarityIndex",
+      "CharContinuationRate",
+      "TLDLegitimateProb",
+      "URLCharProb",
+      "TLDLength",
+      "NoOfSubDomain",
+      "HasObfuscation",
+      "NoOfObfuscatedChar",
+      "ObfuscationRatio",
+      "NoOfLettersInURL",
+      "LetterRatioInURL",
+      "NoOfDegitsInURL",
+      "DegitRatioInURL",
+      "NoOfEqualsInURL",
+      "NoOfQMarkInURL",
+      "NoOfAmpersandInURL",
+      "NoOfOtherSpecialCharsInURL",
+      "SpacialCharRatioInURL",
+      "IsHTTPS",
+      "LineOfCode",
+      "LargestLineLength",
+      "HasTitle",
+      "Title",
+      "DomainTitleMatchScore",
+      "URLTitleMatchScore",
+      "HasFavicon",
+      "Robots",
+      "IsResponsive",
+      "NoOfURLRedirect",
+      "NoOfSelfRedirect",
+      "HasDescription",
+      "NoOfPopup",
+      "NoOfiFrame",
+      "HasExternalFormSubmit",
+      "HasSocialNet",
+      "HasSubmitButton",
+      "HasHiddenFields",
+      "HasPasswordField",
+      "Bank",
+      "Pay",
+      "Crypto",
+      "HasCopyrightInfo",
+      "NoOfImage",
+      "NoOfCSS",
+      "NoOfJS",
+      "NoOfSelfRef",
+      "NoOfEmptyRef",
+      "NoOfExternalRef",
+      "label"
+    ],
+    "label_distribution": {
+      "phishing_label_0": 100945,
+      "legitimate_label_1": 134850,
+      "other_or_malformed_labels": 0
+    },
+    "missing_value_counts": {
+      "FILENAME": 0,
+      "URL": 0,
+      "URLLength": 0,
+      "Domain": 0,
+      "DomainLength": 0,
+      "IsDomainIP": 0,
+      "TLD": 19,
+      "URLSimilarityIndex": 0,
+      "CharContinuationRate": 0,
+      "TLDLegitimateProb": 0,
+      "URLCharProb": 0,
+      "TLDLength": 0,
+      "NoOfSubDomain": 0,
+      "HasObfuscation": 0,
+      "NoOfObfuscatedChar": 0,
+      "ObfuscationRatio": 0,
+      "NoOfLettersInURL": 0,
+      "LetterRatioInURL": 0,
+      "NoOfDegitsInURL": 0,
+      "DegitRatioInURL": 0,
+      "NoOfEqualsInURL": 0,
+      "NoOfQMarkInURL": 0,
+      "NoOfAmpersandInURL": 0,
+      "NoOfOtherSpecialCharsInURL": 0,
+      "SpacialCharRatioInURL": 0,
+      "IsHTTPS": 0,
+      "LineOfCode": 0,
+      "LargestLineLength": 0,
+      "HasTitle": 0,
+      "Title": 5,
+      "DomainTitleMatchScore": 0,
+      "URLTitleMatchScore": 0,
+      "HasFavicon": 0,
+      "Robots": 0,
+      "IsResponsive": 0,
+      "NoOfURLRedirect": 0,
+      "NoOfSelfRedirect": 0,
+      "HasDescription": 0,
+      "NoOfPopup": 0,
+      "NoOfiFrame": 0,
+      "HasExternalFormSubmit": 0,
+      "HasSocialNet": 0,
+      "HasSubmitButton": 0,
+      "HasHiddenFields": 0,
+      "HasPasswordField": 0,
+      "Bank": 0,
+      "Pay": 0,
+      "Crypto": 0,
+      "HasCopyrightInfo": 0,
+      "NoOfImage": 0,
+      "NoOfCSS": 0,
+      "NoOfJS": 0,
+      "NoOfSelfRef": 0,
+      "NoOfEmptyRef": 0,
+      "NoOfExternalRef": 0,
+      "label": 0
+    },
+    "rows_with_missing_values": 24,
+    "duplicate_statistics": {
+      "duplicate_exact_row_occurrences": 0,
+      "duplicate_normalized_url_occurrences": 1107,
+      "unique_normalized_urls": 234688,
+      "unique_normalized_domains": 220077,
+      "rows_beyond_first_per_domain": 15718,
+      "domains_with_multiple_records": 5531
+    },
+    "malformed_records": {
+      "count": 0,
+      "reasons": {},
+      "examples": [],
+      "url_domain_mismatches": 0
+    },
+    "feature_descriptions": [
+      {
+        "name": "FILENAME",
+        "group": "metadata",
+        "description": "Dataset filename field; excluded from model features."
+      },
+      {
+        "name": "URL",
+        "group": "provenance",
+        "description": "Original URL string; used for record validation and duplicate checks, not a model feature."
+      },
+      {
+        "name": "URLLength",
+        "group": "url_only",
+        "description": "URL-derived feature: URLLength."
+      },
+      {
+        "name": "Domain",
+        "group": "split_key",
+        "description": "Domain field; used for domain-grouped splits and duplicate analysis, not a model feature."
+      },
+      {
+        "name": "DomainLength",
+        "group": "url_only",
+        "description": "URL-derived feature: DomainLength."
+      },
+      {
+        "name": "IsDomainIP",
+        "group": "url_only",
+        "description": "URL-derived feature: IsDomainIP."
+      },
+      {
+        "name": "TLD",
+        "group": "url_only",
+        "description": "Top-level domain string."
+      },
+      {
+        "name": "URLSimilarityIndex",
+        "group": "url_only",
+        "description": "URL-derived feature: URLSimilarityIndex."
+      },
+      {
+        "name": "CharContinuationRate",
+        "group": "url_only",
+        "description": "URL-derived feature: CharContinuationRate."
+      },
+      {
+        "name": "TLDLegitimateProb",
+        "group": "url_only",
+        "description": "URL-derived feature: TLDLegitimateProb."
+      },
+      {
+        "name": "URLCharProb",
+        "group": "url_only",
+        "description": "URL-derived feature: URLCharProb."
+      },
+      {
+        "name": "TLDLength",
+        "group": "url_only",
+        "description": "URL-derived feature: TLDLength."
+      },
+      {
+        "name": "NoOfSubDomain",
+        "group": "url_only",
+        "description": "URL-derived feature: NoOfSubDomain."
+      },
+      {
+        "name": "HasObfuscation",
+        "group": "url_only",
+        "description": "URL-derived feature: HasObfuscation."
+      },
+      {
+        "name": "NoOfObfuscatedChar",
+        "group": "url_only",
+        "description": "URL-derived feature: NoOfObfuscatedChar."
+      },
+      {
+        "name": "ObfuscationRatio",
+        "group": "url_only",
+        "description": "URL-derived feature: ObfuscationRatio."
+      },
+      {
+        "name": "NoOfLettersInURL",
+        "group": "url_only",
+        "description": "URL-derived feature: NoOfLettersInURL."
+      },
+      {
+        "name": "LetterRatioInURL",
+        "group": "url_only",
+        "description": "URL-derived feature: LetterRatioInURL."
+      },
+      {
+        "name": "NoOfDegitsInURL",
+        "group": "url_only",
+        "description": "URL-derived feature: NoOfDegitsInURL."
+      },
+      {
+        "name": "DegitRatioInURL",
+        "group": "url_only",
+        "description": "URL-derived feature: DegitRatioInURL."
+      },
+      {
+        "name": "NoOfEqualsInURL",
+        "group": "url_only",
+        "description": "URL-derived feature: NoOfEqualsInURL."
+      },
+      {
+        "name": "NoOfQMarkInURL",
+        "group": "url_only",
+        "description": "URL-derived feature: NoOfQMarkInURL."
+      },
+      {
+        "name": "NoOfAmpersandInURL",
+        "group": "url_only",
+        "description": "URL-derived feature: NoOfAmpersandInURL."
+      },
+      {
+        "name": "NoOfOtherSpecialCharsInURL",
+        "group": "url_only",
+        "description": "URL-derived feature: NoOfOtherSpecialCharsInURL."
+      },
+      {
+        "name": "SpacialCharRatioInURL",
+        "group": "url_only",
+        "description": "URL-derived feature: SpacialCharRatioInURL."
+      },
+      {
+        "name": "IsHTTPS",
+        "group": "url_only",
+        "description": "URL-derived feature: IsHTTPS."
+      },
+      {
+        "name": "LineOfCode",
+        "group": "content_assisted",
+        "description": "Webpage-content or observed-navigation feature: LineOfCode."
+      },
+      {
+        "name": "LargestLineLength",
+        "group": "content_assisted",
+        "description": "Webpage-content or observed-navigation feature: LargestLineLength."
+      },
+      {
+        "name": "HasTitle",
+        "group": "content_assisted",
+        "description": "Webpage-content or observed-navigation feature: HasTitle."
+      },
+      {
+        "name": "Title",
+        "group": "content_assisted",
+        "description": "Page title text."
+      },
+      {
+        "name": "DomainTitleMatchScore",
+        "group": "content_assisted",
+        "description": "Webpage-content or observed-navigation feature: DomainTitleMatchScore."
+      },
+      {
+        "name": "URLTitleMatchScore",
+        "group": "content_assisted",
+        "description": "Webpage-content or observed-navigation feature: URLTitleMatchScore."
+      },
+      {
+        "name": "HasFavicon",
+        "group": "content_assisted",
+        "description": "Webpage-content or observed-navigation feature: HasFavicon."
+      },
+      {
+        "name": "Robots",
+        "group": "content_assisted",
+        "description": "Webpage-content or observed-navigation feature: Robots."
+      },
+      {
+        "name": "IsResponsive",
+        "group": "content_assisted",
+        "description": "Webpage-content or observed-navigation feature: IsResponsive."
+      },
+      {
+        "name": "NoOfURLRedirect",
+        "group": "content_assisted",
+        "description": "Webpage-content or observed-navigation feature: NoOfURLRedirect."
+      },
+      {
+        "name": "NoOfSelfRedirect",
+        "group": "content_assisted",
+        "description": "Webpage-content or observed-navigation feature: NoOfSelfRedirect."
+      },
+      {
+        "name": "HasDescription",
+        "group": "content_assisted",
+        "description": "Webpage-content or observed-navigation feature: HasDescription."
+      },
+      {
+        "name": "NoOfPopup",
+        "group": "content_assisted",
+        "description": "Webpage-content or observed-navigation feature: NoOfPopup."
+      },
+      {
+        "name": "NoOfiFrame",
+        "group": "content_assisted",
+        "description": "Webpage-content or observed-navigation feature: NoOfiFrame."
+      },
+      {
+        "name": "HasExternalFormSubmit",
+        "group": "content_assisted",
+        "description": "Webpage-content or observed-navigation feature: HasExternalFormSubmit."
+      },
+      {
+        "name": "HasSocialNet",
+        "group": "content_assisted",
+        "description": "Webpage-content or observed-navigation feature: HasSocialNet."
+      },
+      {
+        "name": "HasSubmitButton",
+        "group": "content_assisted",
+        "description": "Webpage-content or observed-navigation feature: HasSubmitButton."
+      },
+      {
+        "name": "HasHiddenFields",
+        "group": "content_assisted",
+        "description": "Webpage-content or observed-navigation feature: HasHiddenFields."
+      },
+      {
+        "name": "HasPasswordField",
+        "group": "content_assisted",
+        "description": "Webpage-content or observed-navigation feature: HasPasswordField."
+      },
+      {
+        "name": "Bank",
+        "group": "content_assisted",
+        "description": "Webpage-content or observed-navigation feature: Bank."
+      },
+      {
+        "name": "Pay",
+        "group": "content_assisted",
+        "description": "Webpage-content or observed-navigation feature: Pay."
+      },
+      {
+        "name": "Crypto",
+        "group": "content_assisted",
+        "description": "Webpage-content or observed-navigation feature: Crypto."
+      },
+      {
+        "name": "HasCopyrightInfo",
+        "group": "content_assisted",
+        "description": "Webpage-content or observed-navigation feature: HasCopyrightInfo."
+      },
+      {
+        "name": "NoOfImage",
+        "group": "content_assisted",
+        "description": "Webpage-content or observed-navigation feature: NoOfImage."
+      },
+      {
+        "name": "NoOfCSS",
+        "group": "content_assisted",
+        "description": "Webpage-content or observed-navigation feature: NoOfCSS."
+      },
+      {
+        "name": "NoOfJS",
+        "group": "content_assisted",
+        "description": "Webpage-content or observed-navigation feature: NoOfJS."
+      },
+      {
+        "name": "NoOfSelfRef",
+        "group": "content_assisted",
+        "description": "Webpage-content or observed-navigation feature: NoOfSelfRef."
+      },
+      {
+        "name": "NoOfEmptyRef",
+        "group": "content_assisted",
+        "description": "Webpage-content or observed-navigation feature: NoOfEmptyRef."
+      },
+      {
+        "name": "NoOfExternalRef",
+        "group": "content_assisted",
+        "description": "Webpage-content or observed-navigation feature: NoOfExternalRef."
+      },
+      {
+        "name": "label",
+        "group": "target",
+        "description": "UCI label: 1 is legitimate and 0 is phishing."
+      }
+    ],
+    "feature_groups": {
+      "url_only": [
+        "URLLength",
+        "DomainLength",
+        "IsDomainIP",
+        "TLD",
+        "URLSimilarityIndex",
+        "CharContinuationRate",
+        "TLDLegitimateProb",
+        "URLCharProb",
+        "TLDLength",
+        "NoOfSubDomain",
+        "HasObfuscation",
+        "NoOfObfuscatedChar",
+        "ObfuscationRatio",
+        "NoOfLettersInURL",
+        "LetterRatioInURL",
+        "NoOfDegitsInURL",
+        "DegitRatioInURL",
+        "NoOfEqualsInURL",
+        "NoOfQMarkInURL",
+        "NoOfAmpersandInURL",
+        "NoOfOtherSpecialCharsInURL",
+        "SpacialCharRatioInURL",
+        "IsHTTPS"
+      ],
+      "content_assisted_additions": [
+        "LineOfCode",
+        "LargestLineLength",
+        "HasTitle",
+        "Title",
+        "DomainTitleMatchScore",
+        "URLTitleMatchScore",
+        "HasFavicon",
+        "Robots",
+        "IsResponsive",
+        "NoOfURLRedirect",
+        "NoOfSelfRedirect",
+        "HasDescription",
+        "NoOfPopup",
+        "NoOfiFrame",
+        "HasExternalFormSubmit",
+        "HasSocialNet",
+        "HasSubmitButton",
+        "HasHiddenFields",
+        "HasPasswordField",
+        "Bank",
+        "Pay",
+        "Crypto",
+        "HasCopyrightInfo",
+        "NoOfImage",
+        "NoOfCSS",
+        "NoOfJS",
+        "NoOfSelfRef",
+        "NoOfEmptyRef",
+        "NoOfExternalRef"
+      ],
+      "excluded_from_model_inputs": [
+        "FILENAME",
+        "URL",
+        "Domain"
+      ],
+      "target": {
+        "column": "label",
+        "uci_0": "phishing",
+        "uci_1": "legitimate"
+      }
+    },
+    "leakage_assessment": {
+      "domain_key": "normalized full Domain field; excluded from model inputs",
+      "domain_group_split": {
+        "train": {
+          "records": 141477,
+          "domains": 141477,
+          "phishing": 60567,
+          "legitimate": 80910
+        },
+        "validation": {
+          "records": 47159,
+          "domains": 39299,
+          "phishing": 20189,
+          "legitimate": 26970
+        },
+        "test": {
+          "records": 47159,
+          "domains": 39301,
+          "phishing": 20189,
+          "legitimate": 26970
+        }
+      },
+      "domain_overlap_between_splits": 0,
+      "temporal_columns": [],
+      "temporal_split_feasible": false,
+      "limitations": [
+        "The dataset has no per-record collection timestamp, so a temporal holdout cannot be constructed.",
+        "Grouping uses the dataset's normalized full Domain value; sibling subdomains may not be grouped by registrable domain."
+      ]
+    },
+    "training_performed": false,
+    "model_evaluation_performed": false
+  }
+}

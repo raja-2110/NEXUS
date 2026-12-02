@@ -1,0 +1,16 @@
+{
+  "name": "nexus-browser-extension",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "build": "tsc -p tsconfig.json --noEmit && esbuild src/background/service-worker.ts src/popup/popup.ts src/options/options.ts --bundle --format=esm --outbase=src --outdir=dist",
+    "test": "node tests/manifest.test.cjs && node tests/api.test.cjs && node tests/download-metadata.test.cjs",
+    "test:browser": "npm run build && node tests/browser.e2e.cjs"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.0.317",
+    "esbuild": "^0.28.2",
+    "playwright": "^1.65.2",
+    "typescript": "^5.8.3"
+  }
+}

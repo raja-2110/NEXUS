@@ -1,0 +1,16 @@
+<!doctype html>
+<html>
+  <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NEXUS</title><link rel="stylesheet" href="popup.css"></head>
+  <body>
+    <main>
+      <header><div class="mark">N</div><div><strong>NEXUS</strong><span>INTELLIGENCE</span></div></header>
+      <section id="status" class="status"><span class="dot"></span><span id="status-text">Checking connection</span></section>
+      <section class="site"><p>Current website</p><h1 id="domain">No active tab</h1><div class="score-row"><span id="classification" class="badge">unverified</span><strong id="risk">--</strong></div></section>
+      <p id="explanation" class="explanation">Open a webpage to begin a permitted local assessment.</p>
+      <div class="actions"><button id="analyze">Analyze site</button><button id="summary">Summarize page</button></div>
+      <textarea id="assistant" placeholder="Selected text appears here"></textarea>
+      <a id="options" href="options.html" target="_blank">Protection settings</a>
+    </main>
+    <script type="module" src="dist/popup/popup.js"></script>
+  </body>
+</html>

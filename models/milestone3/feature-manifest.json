@@ -1,0 +1,16 @@
+{
+  "version": "nexus-url-feature-manifest-v1",
+  "feature_names": [
+    "url_length",
+    "hostname_length",
+    "subdomain_count",
+    "query_parameter_count",
+    "https",
+    "punycode",
+    "suspicious_tld",
+    "brand_similarity",
+    "embedded_credentials",
+    "ip_address_host"
+  ],
+  "source": "Existing deterministic URL analyzer; no PhiUSIIL webpage, reputation, or source-derived fields."
+}
