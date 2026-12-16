@@ -1,3 +1,4 @@
+import { QuickCheck } from "./QuickCheck";
 import { week, streamAddress } from "./trend";
 import React, { useEffect, useState, useRef, FormEvent } from "react";
 import { createRoot } from "react-dom/client";
@@ -107,6 +108,7 @@ function Brand() {
   );
 }
 function Login() {
+  const [quick, setQuick] = useState(false);
   const [newUser, setNew] = useState(false),
     [error, err] = useState(""),
     [busy, setBusy] = useState(false);
@@ -146,49 +148,63 @@ function Login() {
           <LockKeyhole /> Local storage · Monitoring off by default
         </div>
       </section>
-      <form className="panel" onSubmit={submit}>
-        <h2>{newUser ? "Create local account" : "Welcome back"}</h2>
-        <p>
-          {newUser
-            ? "History stays on this computer for up to 30 days."
-            : "Sign in to your local workspace."}
-        </p>
-        <label>
-          Email
-          <input
-            required
-            type="email"
-            name="email"
-            autoComplete="email"
-            placeholder="you@example.com"
-          />
-        </label>
-        <label>
-          Password
-          <input
-            name="password"
-            type="password"
-            required
-            minLength={10}
-            maxLength={72}
-            autoComplete={newUser ? "new-password" : "current-password"}
-            placeholder="10 characters or more"
-          />
-        </label>
-        {error && <p role="alert">{error}</p>}
-        <button className="primary" disabled={busy}>
-          {newUser ? "Create account" : "Sign in"} <ArrowRight />
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setNew(!newUser);
-            err("");
-          }}
-        >
-          {newUser ? "Back to sign in" : "Create local account"}
-        </button>
-      </form>
+      {quick ? (
+        <QuickCheck back={() => setQuick(false)} />
+      ) : (
+        <form className="panel" onSubmit={submit}>
+          <h2>{newUser ? "Create local account" : "Welcome back"}</h2>
+          <p>
+            {newUser
+              ? "History stays on this computer for up to 30 days."
+              : "Sign in to your local workspace."}
+          </p>
+          <label>
+            Email
+            <input
+              required
+              type="email"
+              name="email"
+              autoComplete="email"
+              placeholder="you@example.com"
+            />
+          </label>
+          <label>
+            Password
+            <input
+              name="password"
+              type="password"
+              required
+              minLength={10}
+              maxLength={72}
+              autoComplete={newUser ? "new-password" : "current-password"}
+              placeholder="10 characters or more"
+            />
+          </label>
+          {error && <p role="alert">{error}</p>}
+          <button className="primary" disabled={busy}>
+            {newUser ? "Create account" : "Sign in"} <ArrowRight />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setNew(!newUser);
+              err("");
+            }}
+          >
+            {newUser ? "Back to sign in" : "Create local account"}
+          </button>
+          {!newUser && (
+            <button
+              className="link"
+              type="button"
+              onClick={() => setQuick(true)}
+            >
+              <ScanLine />
+              Check a URL without signing in
+            </button>
+          )}
+        </form>
+      )}
     </main>
   );
 }
@@ -253,13 +269,14 @@ function App() {
     [stamp, setStamp] = useState(""),
     [rev, refresh] = useState(0),
     [code, setCode] = useState(""),
-    [result, setAnswer] = useState(""),
+    [result, setAnswer] = useState<{ answer: string; citations: string[] }>(),
     [ids, setIds] = useState<string[]>([]),
     [sources, setSources] = useState<string[]>([]);
   const dialog = useRef<HTMLDialogElement>(null);
   function go(index: number) {
     location.hash = pages[index];
     setPage(index);
+    if (index !== 5) setIds([]);
     setMenu(false);
     setBefore([]);
     setSearch("");
@@ -268,7 +285,7 @@ function App() {
     setError("");
     setSelected(undefined);
     setCode("");
-    setAnswer("");
+    setAnswer(undefined);
     setSources([]);
   }
   useEffect(() => {
@@ -676,11 +693,24 @@ function App() {
                         Select up to two assessments. Local Copilot explains
                         risk, coverage and next steps.
                       </p>
+                      {ids.length > 0 && (
+                        <button
+                          disabled={busy}
+                          onClick={() => {
+                            setIds([]);
+                            setAnswer(undefined);
+                          }}
+                        >
+                          Clear selection ({ids.length})
+                        </button>
+                      )}
                       {rows.map((r) => (
                         <label key={r.id}>
                           <input
                             type="checkbox"
-                            disabled={!ids.includes(r.id) && ids.length >= 2}
+                            disabled={
+                              busy || (!ids.includes(r.id) && ids.length >= 2)
+                            }
                             checked={ids.includes(r.id)}
                             onChange={() => {
                               setIds(
@@ -688,7 +718,7 @@ function App() {
                                   ? ids.filter((id) => id !== r.id)
                                   : [...ids, r.id],
                               );
-                              setAnswer("");
+                              setAnswer(undefined);
                             }}
                           />
                           {r.target} · {new Date(r.observed).toLocaleString()}
@@ -703,12 +733,10 @@ function App() {
                           );
                           run(async () =>
                             setAnswer(
-                              (
-                                await api("copilot/query", "POST", {
-                                  ids,
-                                  question,
-                                })
-                              ).answer,
+                              await api("copilot/query", "POST", {
+                                ids,
+                                question,
+                              }),
                             ),
                           );
                         }}
@@ -716,6 +744,9 @@ function App() {
                         <input
                           aria-label="Question"
                           name="question"
+                          maxLength={500}
+                          disabled={busy}
+                          onChange={() => setAnswer(undefined)}
                           defaultValue="Explain the risk and compare evidence"
                           required
                         />
@@ -728,8 +759,8 @@ function App() {
                       </form>
                       {result && (
                         <>
-                          <p className="answer">{result}</p>
-                          {ids.map((id, i) => (
+                          <p className="answer">{result.answer}</p>
+                          {result.citations.map((id, i) => (
                             <button
                               key={id}
                               onClick={() =>

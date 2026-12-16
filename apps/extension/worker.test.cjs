@@ -35,7 +35,7 @@ function boot(state) {
     },
     webRequest: { onCompleted: event(), onBeforeRedirect: event() },
     alarms: { create() {}, onAlarm: event() },
-    runtime: { onMessage: event() },
+    runtime: { getManifest: () => manifest, onMessage: event() },
   };
   const env = {
     chrome,
@@ -116,3 +116,93 @@ test("queue bounded by age and count; revocation clears token", async () => {
   await send("sync");
   assert(!state.token && !state.queue);
 });
+for (const action of ["disable", "unlink"])
+  test(
+    "offline " + action + " survives restart without uploading events",
+    async () => {
+      const state = {
+        token: "test",
+        enabled: true,
+        queue: [{ id: "discard" }],
+      };
+      const initial = boot(state);
+      let released = false;
+      initial.chrome.permissions.remove = async () => {
+        released = true;
+        return true;
+      };
+      const reply = await initial.send(action);
+      assert(reply.ok);
+      assert(released);
+      assert.equal(state.pendingStop, action);
+      assert.equal(state.enabled, false);
+      assert.equal(state.queue.length, 0);
+      const restarted = boot(state);
+      const calls = [];
+      restarted.env.fetch = async (url, opts) => {
+        calls.push([url, opts.method]);
+        return Response.json({ ok: true });
+      };
+      restarted.chrome.webRequest.onCompleted.fire({
+        tabId: 2,
+        url: "https://example.org",
+      });
+      await restarted.send("sync");
+      assert.equal(calls.length, 1);
+      assert.equal(calls[0][1], action === "disable" ? "PATCH" : "DELETE");
+      assert(
+        calls[0][0].endsWith(
+          action === "disable" ? "devices/self?enabled=false" : "devices/self",
+        ),
+      );
+      assert(!state.pendingStop);
+      assert(!state.enabled);
+      assert.equal(Boolean(state.token), action === "disable");
+    },
+  );
+
+for (const paired of [false, true])
+  test(
+    "popup private origin check while " +
+      (paired ? "paired and offline" : "unpaired"),
+    async () => {
+      const controls = {};
+      const document = { getElementById: (id) => (controls[id] ??= {}) };
+      const requests = [];
+      const chrome = {
+        tabs: {
+          query: async () => [
+            {
+              url: "http://127.0.0.1/page?private=hidden",
+              incognito: false,
+              id: 1,
+            },
+          ],
+        },
+        storage: {
+          local: {
+            get: async () => (paired ? { token: "test" } : {}),
+            set: async () => assert.fail("Offline results must stay in memory"),
+          },
+        },
+      };
+      const env = {
+        document,
+        chrome,
+        URL,
+        AbortSignal,
+        DOMException,
+        fetch: async (url, options) => {
+          requests.push([url, options.body]);
+          throw TypeError("Offline");
+        },
+      };
+      vm.runInNewContext(fs.readFileSync("dist/popup.js", "utf8"), env);
+      await new Promise((resolve) => setImmediate(resolve));
+      await controls.scan.onclick();
+      assert.match(controls.result.textContent, /30\/100/);
+      assert(!controls.result.textContent.includes("hidden"));
+      assert(!JSON.stringify(requests).includes("hidden"));
+      assert.equal(requests.length, paired ? 2 : 0);
+    },
+  );

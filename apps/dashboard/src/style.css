@@ -594,3 +594,22 @@ form > .primary {
     font-size: 17px;
   }
 }
+.quick h3 {
+  overflow-wrap: anywhere;
+}
+.quick .spread {
+  margin: 12px 0;
+}
+.quick .line {
+  font-size: 14px;
+  padding: 9px 0;
+}
+.quick .line strong {
+  color: var(--amber);
+}
+.quick p {
+  font-size: 14px;
+}
+.login .quick {
+  min-width: 0;
+}

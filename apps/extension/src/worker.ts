@@ -21,15 +21,47 @@ async function releaseAccess() {
   )
     await chrome.permissions.remove(access);
 }
-async function stop() {
-  await local.set({ enabled: false, queue: [], retry: 0, next: 0 });
+// Persist opt-out before network I/O. A suspended worker resumes it on the next alarm.
+async function flushStop(pending: "disable" | "unlink") {
+  try {
+    if (pending === "unlink") {
+      await request("devices/self", "DELETE");
+      await local.clear();
+    } else {
+      await request("devices/self?enabled=false", "PATCH");
+      await local.set({
+        pendingStop: null,
+        offline: false,
+        lastSync: Date.now(),
+      });
+    }
+  } catch {
+    if ((await local.get("token")).token) await local.set({ offline: true });
+  }
+}
+async function stop(pending: "disable" | "unlink" = "disable") {
+  const { token, pendingStop } = await local.get(null);
+  if (pendingStop === "unlink") pending = "unlink";
+  await local.set({
+    enabled: false,
+    queue: [],
+    retry: 0,
+    next: 0,
+    pendingStop: token ? pending : null,
+    last:
+      pending === "unlink" ? null : ((await local.get("last")).last ?? null),
+  });
   await chrome.action.setBadgeText({ text: "" });
-  const { token } = await local.get("token");
-  if (token) await request("devices/self?enabled=false", "PATCH");
+  if (token) await flushStop(pending);
 }
 async function sync(event?: EventData) {
   const state = await local.get(null);
-  if (!state.enabled || !state.token) return;
+  if (!state.token) return;
+  if (state.pendingStop) {
+    if (!event) await flushStop(state.pendingStop);
+    return;
+  }
+  if (!state.enabled) return;
   if (!(await chrome.permissions.contains(access))) {
     await stop();
     return;
@@ -102,29 +134,31 @@ function listen() {
 }
 listen();
 chrome.permissions.onAdded.addListener(listen);
-chrome.permissions.onRemoved.addListener(() => void serialized(stop));
+chrome.permissions.onRemoved.addListener(
+  () =>
+    void serialized(async () => {
+      if ((await local.get("enabled")).enabled) await stop();
+    }),
+);
 chrome.alarms.onAlarm.addListener(() => void serialized(() => sync()));
 chrome.alarms.create("sync", { periodInMinutes: 0.5 });
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   serialized(async () => {
     if (msg === "enable") {
+      if ((await local.get("pendingStop")).pendingStop)
+        throw Error("Waiting for the previous opt-out to sync");
       if (!(await chrome.permissions.contains(access)))
         throw Error("Permission required");
       await request("devices/self?enabled=true", "PATCH");
       await local.set({ enabled: true, queue: [], next: 0 });
       listen();
       await sync();
-    } else if (msg === "disable") {
+    } else if (msg === "disable" || msg === "unlink") {
       try {
-        await stop();
+        await stop(msg);
       } finally {
         await releaseAccess();
       }
-    } else if (msg === "unlink") {
-      await stop();
-      await request("devices/self", "DELETE");
-      await local.clear();
-      await releaseAccess();
     } else await sync();
   })
     .then(() => reply({ ok: true }))

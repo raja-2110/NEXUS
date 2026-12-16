@@ -17,7 +17,7 @@ powershell -File scripts/setup.ps1
 powershell -File scripts/start.ps1
 ```
 
-Visit [NEXUS](http://127.0.0.1:8765/) and choose **Create local account**. The password needs 10–72 characters. Use the same numeric loopback address throughout. Run `powershell -File scripts/doctor.ps1` in another terminal for build, database and API checks. Stop the server with Ctrl+C before running `powershell -File scripts/test.ps1`. The optional `-Browser` switch also downloads Playwright Chromium for integration checks.
+Visit [NEXUS](http://127.0.0.1:8765/) and choose **Check a URL without signing in** for a private check, or **Create local account** for the full workspace. The password needs 10–72 characters. Use the same numeric loopback address throughout. Run `powershell -File scripts/doctor.ps1` in another terminal for build, database and API checks. Stop the server with Ctrl+C before running `powershell -File scripts/test.ps1`. The optional `-Browser` switch also downloads Playwright Chromium for integration checks.
 
 ## Run on Linux
 
@@ -35,12 +35,20 @@ The API serves the production assets and the versioned API on the same origin. R
 
 ## Try the workflow
 
-1. Enter `https://example.org` in Overview. Inspect the local indicators and coverage. Try `http://127.0.0.1:8765` for an example of two local indicators. The local analyzer never visits the site.
+1. In the full workspace, enter `https://example.org` in Overview. Inspect the local indicators and coverage. Try `http://127.0.0.1:8765` for an example of two local indicators. The local analyzer never visits the site.
 2. In Chrome, open `chrome://extensions`, enable Developer mode, select **Load unpacked** and choose **apps/extension/dist**. Pin NEXUS.
 3. In **Settings**, generate a one-time pairing code. Paste it in the popup within five minutes. Use **Scan this page** to inspect the active origin or **Summarize page locally** to extract up to three sentences on demand.
 4. Review the collection notice before enabling monitoring. Chrome asks for optional HTTP(S) and webRequest access. Visit a normal test page and check **Live monitor**. Open an event for its origin, browser identifier, time, redirect source and risk factors. Disable monitoring to clear pending events. Unlink a device in Settings to invalidate its token.
 5. In **URL scanner**, optional network sources require both the Settings toggle and an explicit selection for this scan. DNS and TLS disclose the host, while RDAP uses the registrable domain. DNS can run as part of TLS. Already transmitted queries cannot be recalled. No reputation service, external AI or ML model is active.
 6. Select one or two assessments in **Copilot** for a cited explanation. Use **History** to filter or download your records. **Settings** controls retention and alerts. Deleting the account removes its sessions, paired credentials, stream and assessment history. Exported files and manual backups remain under your control.
+
+## Private and offline checks
+
+From the welcome screen, choose **Check a URL without signing in**. The loaded app checks URL structure in memory without a server request. Only the origin appears in the result. The quick check skips domain similarity, reputation and network providers. It cannot establish safety. Loading the dashboard initially requires the local service.
+
+The popup also works before pairing. **Check locally** uses the active origin. A paired browser falls back to the same limited check when the API cannot respond. A timed-out request may already have reached the service. Local summaries use visible paragraphs and skip form and editable containers.
+
+If the API is offline when you disable monitoring or unlink, collection stops and queued events are discarded locally. The pending change survives extension restarts and is retried via Chrome alarms. The dashboard can show the old status until the browser reconnects. For immediate server-side revocation, unlink from Settings while the server is running.
 
 ## Data and security
 

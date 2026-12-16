@@ -93,6 +93,22 @@ async function main() {
     if (r.status() >= 400) console.log(r.status(), r.url());
   });
   await page.goto(home);
+  await button(page, "Check a URL without signing in");
+  const outgoing = [];
+  const recordRequest = (request) => outgoing.push(request.resourceType());
+  page.on("request", recordRequest);
+  await context.setOffline(true);
+  await page
+    .getByLabel("Website address")
+    .fill("http://127.0.0.1:8765/example?hidden=true");
+  await button(page, "Check URL");
+  await page.getByText("Literal IP address").waitFor();
+  assert.equal(await page.getByLabel("Website address").inputValue(), "");
+  assert(!(await page.locator("body").innerText()).includes("hidden=true"));
+  assert.deepEqual(outgoing, []);
+  await context.setOffline(false);
+  page.off("request", recordRequest);
+  await button(page, "Back to sign in");
   await button(page, "Create local account");
   await page.getByLabel("Email").fill("demo@example.org");
   await page.getByLabel("Password").fill(require("node:crypto").randomUUID());
@@ -107,6 +123,12 @@ async function main() {
   await button(page, "Explain with Copilot");
   await button(page, "Ask Copilot");
   await page.locator(".answer").waitFor();
+  const citation = page.getByRole("button", { name: /View evidence/ });
+  await citation.waitFor();
+  await page.getByLabel("Question").fill("Tell me the weather tomorrow");
+  await button(page, "Ask Copilot");
+  await page.getByText(/I can only explain risk/).waitFor();
+  assert.equal(await citation.count(), 0);
   await button(page, "Settings");
   await button(page, "Generate pairing code");
   const code = await page.locator("code").textContent();

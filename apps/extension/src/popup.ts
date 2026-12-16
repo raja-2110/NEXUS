@@ -1,3 +1,4 @@
+import { quickCheck } from "../../shared/quick";
 import { home, origin, access, request } from "./common";
 const el = (name: string) => document.getElementById(name)!;
 const text = (name: string, value: string) => (el(name).textContent = value);
@@ -20,13 +21,35 @@ async function worker(msg: string) {
 }
 async function render(check = true) {
   const state = await chrome.storage.local.get(null);
+  for (const name of ["toggle", "scan", "summary", "unlink", "queue", "result"])
+    el(name).hidden = false;
   enabled = !!state.enabled;
+  text("scan", state.token ? "Scan this page" : "Check locally");
+  if (!state.token) text("result", "");
   el("pair").hidden = !!state.token;
   el("controls").hidden = !state.token;
   text(
     "state",
     !state.token ? "Signed out" : enabled ? "Monitoring on" : "Monitoring off",
   );
+  if (state.pendingStop) {
+    text(
+      "privacy",
+      state.pendingStop === "unlink"
+        ? "Offline · Unlink pending. Monitoring stopped."
+        : "Monitoring stopped locally. Waiting to sync with the dashboard.",
+    );
+    for (const name of [
+      "toggle",
+      "scan",
+      "summary",
+      "unlink",
+      "queue",
+      "result",
+    ])
+      el(name).hidden = true;
+    return;
+  }
   text("toggle", enabled ? "Disable monitoring" : "Enable monitoring");
   text(
     "queue",
@@ -84,7 +107,38 @@ action("toggle", async () => {
 action("scan", async () => {
   if (!origin(tab.url) || tab.incognito)
     throw Error("Choose a normal HTTP(S) tab");
-  const r = await request("assessments", "POST", { url: origin(tab.url) });
+  const target = origin(tab.url);
+  const localResult = () => {
+    const check = quickCheck(target);
+    const signals =
+      check.reasons.map((r) => r.text).join(", ") || "No structural flags";
+    text(
+      "result",
+      check.target +
+        " · " +
+        check.severity +
+        " " +
+        check.score +
+        "/100 · " +
+        signals +
+        ". Offline origin check only. Reputation unknown. Local result is not saved.",
+    );
+  };
+  if (!(await chrome.storage.local.get("token")).token) return localResult();
+  let r;
+  try {
+    r = await request("assessments", "POST", { url: target });
+  } catch (e) {
+    await render(false);
+    text(
+      "error",
+      e instanceof TypeError || e instanceof DOMException
+        ? "Service unavailable. Showing a local check."
+        : String(e),
+    );
+    localResult();
+    return;
+  }
   const message =
     r.target +
     " · " +
@@ -103,7 +157,16 @@ action("summary", async () => {
   const [res] = await chrome.scripting.executeScript({
     target: { tabId: tab.id! },
     func: () =>
-      document.body.innerText
+      Array.from(document.querySelectorAll("article p,main p,p"))
+        .filter(
+          (el) =>
+            !el.closest(
+              "form, [contenteditable], [hidden], [aria-hidden=true]",
+            ) && el.getClientRects().length > 0,
+        )
+        .slice(0, 80)
+        .map((el) => (el as HTMLElement).innerText)
+        .join("\n")
         .slice(0, 12000)
         .split(/(?<=[.!?])\s+|\n+/)
         .filter((t) => t.length > 40)

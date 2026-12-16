@@ -368,6 +368,13 @@ def login(request: Request, data: Login):
     if not row or not bcrypt.checkpw(password, row["password"]):
         raise HTTPException(401, "Invalid email or password")
     with database() as db:
+        # Password verification intentionally runs outside the SQLite write lock.
+        # Recheck identity before granting a session in case the account changed.
+        if not db.execute(
+            "SELECT 1 FROM users WHERE id=? AND email=? AND password=?",
+            (row["id"], email, row["password"]),
+        ).fetchone():
+            raise HTTPException(401, "Account changed. Sign in again")
         return {"token": issue(db, row["id"], "session", 3600)}
 
 

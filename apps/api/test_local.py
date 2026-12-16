@@ -264,3 +264,23 @@ def test_cache_scope_and_expiration(client):
         )
         assert main.detail(db, 1, old)["facts"]["tls"]["status"] == "stale"
     assert main.reusable(rows[new]) == {}
+
+
+def test_login_requires_unchanged_account(client, monkeypatch):
+    register(client, "local")
+    check = main.bcrypt.checkpw
+
+    def changed(password, hashed):
+        verified = check(password, hashed)
+        with main.database() as db:
+            db.execute("UPDATE users SET email='renamed@example.org'")
+        return verified
+
+    monkeypatch.setattr(main.bcrypt, "checkpw", changed)
+    assert (
+        client.post(
+            "auth/login",
+            json={"email": "local@example.org", "password": "fixture password"},
+        ).status_code
+        == 401
+    )
