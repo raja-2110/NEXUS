@@ -15,3 +15,6 @@ dist/
 *.tsbuildinfo
 backend/wheelhouse/*.whl
 /datasets/raw/
+
+.local/
+*.db-*

@@ -1,0 +1,51 @@
+body {
+  font: 14px/1.5 system-ui;
+  width: 320px;
+  margin: 0;
+  padding: 20px;
+  background: #0b1525;
+  color: #e8f1fe;
+}
+header {
+  font-weight: 750;
+  letter-spacing: 3px;
+  color: #59ebca;
+}
+span {
+  float: right;
+  letter-spacing: 0;
+}
+p {
+  color: #adbed4;
+}
+p,
+h2 {
+  overflow-wrap: anywhere;
+}
+button,
+input {
+  background: #182a40;
+  border: 1px solid #314763;
+  padding: 10px;
+  color: inherit;
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 9px;
+  margin: 4px 0;
+  font: inherit;
+}
+button {
+  cursor: pointer;
+  font-weight: 600;
+}
+button:hover {
+  border-color: #59ebca;
+}
+#connect,
+#scan {
+  background: #59ebca;
+  color: #08201e;
+}
+#error {
+  color: #ffaaa6;
+}

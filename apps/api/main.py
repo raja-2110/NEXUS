@@ -1,0 +1,716 @@
+import asyncio
+import hashlib
+import json
+import os
+import secrets
+import sqlite3
+import time
+from collections import defaultdict, deque
+from contextlib import contextmanager, asynccontextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Literal
+from uuid import UUID, uuid4
+
+import bcrypt
+from fastapi import (
+    FastAPI,
+    APIRouter,
+    Header,
+    Depends,
+    HTTPException,
+    WebSocket,
+    WebSocketDisconnect,
+    Request,
+)
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+from pydantic import BaseModel, EmailStr, Field, AwareDatetime, ValidationError
+from .intelligence import analyze, utc, check, severity, POLICY
+
+HERE = Path(__file__).parent
+DB = Path(os.getenv("NEXUS_DB", ".local/nexus.db"))
+DAY = 86400
+
+
+@contextmanager
+def database(read=False):
+    db = sqlite3.connect(DB, timeout=5, check_same_thread=False)
+    db.row_factory = sqlite3.Row
+    try:
+        with db:
+            db.execute("BEGIN" if read else "BEGIN IMMEDIATE")
+            yield db
+    finally:
+        db.close()
+
+
+def init():
+    DB.parent.mkdir(exist_ok=True, parents=True)
+    with database() as db:
+        db.executescript((HERE / "schema.sql").read_text())
+
+
+def cleanup(db):
+    now = time.time()
+    db.execute("DELETE FROM credentials WHERE expires<=?", (now,))
+    db.execute("DELETE FROM stream WHERE created<?", (now - 7 * DAY,))
+    db.execute(
+        "DELETE FROM records WHERE received < ? - 86400*(SELECT days FROM users WHERE id=records.owner)",
+        (now,),
+    )
+
+
+def publish(db, user, kind, record=None):
+    db.execute(
+        "INSERT INTO stream(owner,record,kind,created) VALUES(?,?,?,?)",
+        (user, record, kind, time.time()),
+    )
+
+
+def alert(db, user, rid, target, score):
+    if (
+        score < 50
+        or db.execute("SELECT muted FROM users WHERE id=?", (user,)).fetchone()[0]
+    ):
+        return
+    if db.execute(
+        "SELECT 1 FROM records WHERE owner=? AND target=? AND alert IS NOT NULL AND received>?",
+        (user, target, time.time() - 1800),
+    ).fetchone():
+        return
+    db.execute("UPDATE records SET alert='unread' WHERE id=?", (rid,))
+    publish(db, user, "alert_created", rid)
+
+
+def add(
+    db,
+    user,
+    url,
+    kind="scan",
+    device=None,
+    event=None,
+    observed=None,
+    origin=None,
+    sources=(),
+):
+    target, reasons = analyze(url)
+    score = min(100, sum(r["points"] for r in reasons))
+    rid = str(uuid4())
+    facts = {s: {"status": "pending"} for s in sources}
+    db.execute(
+        "INSERT INTO records(owner,id,device,event,kind,observed,received,target,origin,score,reasons,facts) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+        (
+            user,
+            rid,
+            device,
+            event,
+            kind,
+            observed or utc(),
+            time.time(),
+            target,
+            origin,
+            score,
+            json.dumps(reasons),
+            json.dumps(facts),
+        ),
+    )
+    publish(db, user, "assessment_updated" if kind == "scan" else "event_created", rid)
+    alert(db, user, rid, target, score)
+    return rid
+
+
+def present(row):
+    item = dict(row)
+    item.pop("owner")
+    item["received"] = datetime.fromtimestamp(
+        item["received"], timezone.utc
+    ).isoformat()
+    item["reasons"] = json.loads(item["reasons"])
+    facts = item["facts"] = json.loads(item["facts"])
+    for fact in facts.values():
+        if (
+            fact.get("ttl")
+            and datetime.fromisoformat(fact["observed"]).timestamp() + fact["ttl"]
+            <= time.time()
+        ):
+            fact["status"] = "stale"
+    completed = 1 + sum(
+        f["status"] in ("success", "invalid", "mismatch", "nxdomain")
+        for f in facts.values()
+    )
+    return {
+        **item,
+        "severity": severity(item["score"]),
+        "policy": POLICY,
+        "coverage": f"{completed}/{1 + len(facts)}",
+    }
+
+
+def detail(db, user, rid):
+    row = db.execute(
+        "SELECT * FROM records WHERE owner=? AND id=?", (user, rid)
+    ).fetchone()
+    if not row:
+        raise HTTPException(404, "Assessment not found")
+    return present(row)
+
+
+# Pending evidence is the durable job. One local worker resumes unfinished rows after restart.
+def pending(clean):
+    with database() as db:
+        if clean:
+            cleanup(db)
+        return db.execute(
+            """SELECT * FROM records WHERE facts LIKE '%"pending"%' ORDER BY seq LIMIT 1"""
+        ).fetchone()
+
+
+def finish(row, facts):
+    with database() as db:
+        if not db.execute(
+            "SELECT 1 FROM records WHERE id=? AND facts=?",
+            (row["id"], row["facts"]),
+        ).fetchone():
+            return
+        reasons = json.loads(row["reasons"])
+        if facts.get("tls", {}).get("status") == "mismatch":
+            reasons.append(
+                dict(code="mismatch", text="TLS hostname mismatch", points=15)
+            )
+        score = min(100, sum(r["points"] for r in reasons))
+        db.execute(
+            "UPDATE records SET facts=?,reasons=?,score=? WHERE id=?",
+            (json.dumps(facts), json.dumps(reasons), score, row["id"]),
+        )
+        publish(db, row["owner"], "assessment_updated", row["id"])
+        alert(db, row["owner"], row["id"], row["target"], score)
+
+
+async def work():
+    tick = 0
+    while True:
+        clean = time.monotonic() >= tick
+        row = await asyncio.to_thread(pending, clean)
+        if clean:
+            tick = time.monotonic() + 60
+        if not row:
+            await asyncio.sleep(0.4)
+            continue
+        sources = [
+            s for s, f in json.loads(row["facts"]).items() if f["status"] == "pending"
+        ]
+        facts = dict(
+            zip(
+                sources,
+                await asyncio.gather(*(check(row["target"], s) for s in sources)),
+            )
+        )
+        await asyncio.to_thread(finish, row, facts)
+
+
+@asynccontextmanager
+async def lifespan(app):
+    init()
+    app.state.worker = asyncio.create_task(work())
+    yield
+    app.state.worker.cancel()
+    await asyncio.gather(app.state.worker, return_exceptions=True)
+
+
+app = FastAPI(title="NEXUS", lifespan=lifespan)
+app.add_middleware(
+    TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"]
+)
+api = APIRouter(prefix="/api/v1")
+limits = defaultdict(deque)
+latency = deque(maxlen=1000)
+
+
+@app.middleware("http")
+async def security(request: Request, call_next):
+    start = time.monotonic()
+    if request.url.path.startswith("/api/"):
+        if (
+            int(request.headers.get("content-length", "0")) > 131072
+            or "transfer-encoding" in request.headers
+        ):
+            return JSONResponse({"detail": "Body too large"}, 413)
+        key = (
+            "auth"
+            if "/auth/" in request.url.path or request.url.path.endswith("/pair")
+            else "api"
+        )
+        bucket = limits[key]
+        while bucket and bucket[0] < start - 60:
+            bucket.popleft()
+        if len(bucket) >= (30 if key == "auth" else 600):
+            return JSONResponse({"detail": "Slow down and retry shortly"}, 429)
+        bucket.append(start)
+    response = await call_next(request)
+    response.headers["X-Request-ID"] = str(uuid4())
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    if not request.url.path.startswith(("/docs", "/redoc")):
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'"
+        )
+    latency.append((time.monotonic() - start) * 1000)
+    return response
+
+
+from fastapi.exceptions import RequestValidationError
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid(request, exc):
+    return JSONResponse({"detail": "Check your input and try again"}, 422)
+
+
+@api.get("/health")
+def health():
+    return {"status": "ok"}
+
+
+def digest(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def issue(db, user, kind, lifetime):
+    token = secrets.token_urlsafe(32) if kind != "code" else secrets.token_hex(6)
+    db.execute(
+        "INSERT INTO credentials(digest,owner,kind,expires,id,created) VALUES(?,?,?,?,?,?)",
+        (digest(token), user, kind, time.time() + lifetime, str(uuid4()), time.time()),
+    )
+    return token
+
+
+def identity(db, token, kinds):
+    row = db.execute(
+        "SELECT * FROM credentials WHERE digest=? AND expires>?",
+        (digest(token), time.time()),
+    ).fetchone()
+    if not row or row["kind"] not in kinds:
+        raise HTTPException(401, "Sign in or pair again")
+    return row
+
+
+def authorized(*kinds):
+    def auth(authorization: str = Header("")):
+        with database() as db:
+            yield db, identity(db, authorization.removeprefix("Bearer "), kinds)
+
+    return Depends(auth)
+
+
+account = authorized("session")
+device = authorized("device")
+either = authorized("session", "device")
+
+
+class Login(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=10, max_length=72)
+
+
+@api.post("/auth/register", status_code=201)
+@api.post("/auth/login")
+def login(request: Request, data: Login):
+    email = data.email.lower()
+    password = hashlib.sha256(data.password.encode()).digest()
+    if request.url.path.endswith("register"):
+        hashed = bcrypt.hashpw(password, bcrypt.gensalt())
+        with database() as db:
+            try:
+                user = db.execute(
+                    "INSERT INTO users(email,password) VALUES(?,?)", (email, hashed)
+                ).lastrowid
+            except sqlite3.IntegrityError:
+                raise HTTPException(409, "Account already exists")
+            return {"token": issue(db, user, "session", 3600)}
+    with database() as db:
+        row = db.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+    if not row or not bcrypt.checkpw(password, row["password"]):
+        raise HTTPException(401, "Invalid email or password")
+    with database() as db:
+        return {"token": issue(db, row["id"], "session", 3600)}
+
+
+@api.post("/auth/logout")
+@api.post("/auth/refresh")
+def rotate(request: Request, ctx=account):
+    db, c = ctx
+    db.execute("DELETE FROM credentials WHERE id=?", (c["id"],))
+    return (
+        {"token": issue(db, c["owner"], "session", 3600)}
+        if request.url.path.endswith("refresh")
+        else {"ok": True}
+    )
+
+
+@api.post("/devices/code")
+def code(ctx=account):
+    db, c = ctx
+    db.execute("DELETE FROM credentials WHERE owner=? AND kind='code'", (c["owner"],))
+    return {"code": issue(db, c["owner"], "code", 300)}
+
+
+class Pair(BaseModel):
+    code: str = Field(max_length=32)
+
+
+@api.post("/devices/pair")
+def pair(data: Pair):
+    with database() as db:
+        c = identity(db, data.code.strip(), ["code"])
+        db.execute("DELETE FROM credentials WHERE id=?", (c["id"],))
+        return {"token": issue(db, c["owner"], "device", 90 * DAY)}
+
+
+@api.get("/devices")
+def devices(ctx=account):
+    db, c = ctx
+    return db.execute(
+        "SELECT id,created,monitoring FROM credentials WHERE owner=? AND kind='device' AND expires>?",
+        (c["owner"], time.time()),
+    ).fetchall()
+
+
+@api.delete("/devices/{device_id}")
+def unlink(device_id: str, ctx=either):
+    db, c = ctx
+    if c["kind"] == "device" and device_id != "self":
+        raise HTTPException(403)
+    db.execute(
+        "DELETE FROM credentials WHERE owner=? AND id=? AND kind='device'",
+        (c["owner"], c["id"] if device_id == "self" else device_id),
+    )
+    return {"ok": True}
+
+
+@api.patch("/devices/self")
+def consent(enabled: bool, ctx=device):
+    db, c = ctx
+    db.execute("UPDATE credentials SET monitoring=? WHERE id=?", (enabled, c["id"]))
+    return {"enabled": enabled}
+
+
+@api.get("/devices/self")
+def status(ctx=device):
+    db, c = ctx
+    return dict(
+        db.execute(
+            "SELECT days,monitoring FROM users JOIN credentials ON users.id=credentials.owner WHERE credentials.id=?",
+            (c["id"],),
+        ).fetchone()
+    )
+
+
+class Event(BaseModel):
+    id: UUID
+    url: str = Field(max_length=4096)
+    kind: Literal["navigation", "redirect"]
+    observed: AwareDatetime
+    origin: str | None = None
+
+
+class Batch(BaseModel):
+    events: list[dict] = Field(min_length=1, max_length=50)
+
+
+@api.post("/events/batch")
+def batch(data: Batch, ctx=device):
+    db, c = ctx
+    if not c["monitoring"]:
+        raise HTTPException(403, "Monitoring disabled")
+    accepted, duplicates, errors = [], [], []
+    for index, raw in enumerate(data.events):
+        try:
+            event = Event.model_validate(raw)
+            if not -60 <= time.time() - event.observed.timestamp() <= DAY:
+                raise ValueError()
+            origin = analyze(event.origin)[0] if event.origin else None
+            target = analyze(event.url)[0]
+            eid = str(event.id)
+            if db.execute(
+                "SELECT 1 FROM records WHERE owner=? AND device=? AND event=?",
+                (c["owner"], c["id"], eid),
+            ).fetchone():
+                duplicates.append(eid)
+                continue
+            add(
+                db,
+                c["owner"],
+                target,
+                event.kind,
+                c["id"],
+                eid,
+                event.observed.astimezone(timezone.utc).isoformat(),
+                origin,
+            )
+            accepted.append(eid)
+        except (ValidationError, ValueError, UnicodeError):
+            errors.append(index)
+    db.commit()
+    return dict(accepted=accepted, duplicates=duplicates, errors=errors)
+
+
+class Scan(BaseModel):
+    url: str = Field(max_length=4096)
+    sources: list[Literal["dns", "tls", "rdap"]] = Field(
+        default_factory=list, max_length=3
+    )
+
+
+@api.post("/assessments", status_code=202)
+def scan(data: Scan, ctx=either):
+    db, c = ctx
+    user = c["owner"]
+    if data.sources:
+        if (
+            c["kind"] != "session"
+            or not db.execute(
+                "SELECT network FROM users WHERE id=?", (user,)
+            ).fetchone()[0]
+        ):
+            raise HTTPException(403, "Enable external checks in Settings")
+        if (
+            db.execute(
+                "SELECT count(*) FROM records WHERE owner=? AND received>? AND facts!='{}'",
+                (user, time.time() - 60),
+            ).fetchone()[0]
+            >= 10
+        ):
+            raise HTTPException(429, "Network lookup quota reached")
+    try:
+        return detail(db, user, add(db, user, data.url, sources=data.sources))
+    except (ValueError, UnicodeError):
+        raise HTTPException(422, "Enter a valid HTTP or HTTPS URL")
+
+
+@api.get("/assessments/{rid}")
+def assessment(rid: str, ctx=account):
+    return detail(ctx[0], ctx[1]["owner"], rid)
+
+
+@api.get("/events")
+@api.get("/assessments")
+@api.get("/alerts")
+def history(request: Request, before: int = 2**63 - 1, q: str = "", ctx=account):
+    db, c = ctx
+    key = request.url.path.split("/")[-1]
+    where = {
+        "events": "kind!='scan'",
+        "alerts": "alert IS NOT NULL",
+        "assessments": "1",
+    }[key]
+    rows = db.execute(
+        f"SELECT * FROM records WHERE owner=? AND seq<? AND instr(target,lower(?)) AND {where} ORDER BY seq DESC LIMIT 50",
+        (c["owner"], min(max(0, before), 2**63 - 1), q),
+    )
+    return [present(r) for r in rows]
+
+
+@api.patch("/alerts/{rid}")
+def disposition(rid: str, state: Literal["read", "dismissed"], ctx=account):
+    db, c = ctx
+    if not db.execute(
+        "UPDATE records SET alert=? WHERE owner=? AND id=? AND alert IS NOT NULL",
+        (state, c["owner"], rid),
+    ).rowcount:
+        raise HTTPException(404)
+    publish(db, c["owner"], "assessment_updated", rid)
+    return {"ok": True}
+
+
+@api.get("/dashboard")
+def overview(ctx=account):
+    db, c = ctx
+    user = c["owner"]
+    rows = db.execute(
+        "SELECT count(*) total,count(CASE WHEN kind!='scan' THEN 1 END) events,count(CASE WHEN alert='unread' THEN 1 END) alerts,count(CASE WHEN score>=50 THEN 1 END) high FROM records WHERE owner=?",
+        (user,),
+    ).fetchone()
+    trend = db.execute(
+        "SELECT date(received,'unixepoch') day,count(*) total,sum(score>=50) high FROM records WHERE owner=? AND received>=unixepoch('now','start of day','-6 days') GROUP BY day ORDER BY day",
+        (user,),
+    ).fetchall()
+    return {
+        **dict(rows),
+        "trend": [dict(x) for x in trend],
+        "cursor": db.execute(
+            "SELECT coalesce(max(seq),0) FROM stream WHERE owner=?", (user,)
+        ).fetchone()[0],
+    }
+
+
+class Preferences(BaseModel):
+    days: int = Field(ge=1, le=30)
+    network: bool
+    muted: bool
+
+
+@api.get("/preferences")
+def settings(ctx=account):
+    return dict(
+        ctx[0]
+        .execute(
+            "SELECT days,network,muted,email FROM users WHERE id=?", (ctx[1]["owner"],)
+        )
+        .fetchone()
+    )
+
+
+@api.patch("/preferences")
+def preferences(data: Preferences, ctx=account):
+    db, c = ctx
+    user = c["owner"]
+    db.execute(
+        "UPDATE users SET days=?,muted=?,network=? WHERE id=?",
+        (data.days, data.muted, data.network, user),
+    )
+    if not data.network:
+        db.execute(
+            """UPDATE records SET facts=replace(facts,'"pending"','"disabled"') WHERE owner=?""",
+            (user,),
+        )
+    cleanup(db)
+    publish(db, user, "resync_required")
+    return settings(ctx)
+
+
+@api.post("/exports")
+def export(ctx=account):
+    return [
+        present(r)
+        for r in ctx[0].execute(
+            "SELECT * FROM records WHERE owner=? ORDER BY seq", (ctx[1]["owner"],)
+        )
+    ]
+
+
+@api.delete("/me/data")
+def delete(ctx=account):
+    db, c = ctx
+    for table in ("records", "stream", "credentials"):
+        db.execute(f"DELETE FROM {table} WHERE owner=?", (c["owner"],))
+    db.execute("DELETE FROM users WHERE id=?", (c["owner"],))
+    return {"ok": True}
+
+
+@api.get("/diagnostics")
+def diagnostics(ctx=account):
+    db, c = ctx
+    pending = db.execute(
+        """SELECT count(*) FROM records WHERE owner=? AND facts LIKE '%"pending"%'""",
+        (c["owner"],),
+    ).fetchone()[0]
+    return dict(
+        database="Connected",
+        worker="Stopped" if app.state.worker.done() else "Running",
+        pending=pending,
+        api_p95_ms=round(sorted(latency)[int(len(latency) * 0.95)], 1)
+        if latency
+        else None,
+        reputation="Disabled",
+        ml="Disabled",
+        external_ai="Disabled",
+    )
+
+
+class Query(BaseModel):
+    ids: list[str] = Field(min_length=1, max_length=2)
+    question: str = Field(min_length=1, max_length=500)
+
+
+@api.post("/copilot/query")
+def copilot(data: Query, ctx=account):
+    items = [detail(ctx[0], ctx[1]["owner"], rid) for rid in data.ids]
+    question = data.question.lower()
+    if not any(
+        word in question
+        for word in (
+            "risk",
+            "compare",
+            "why",
+            "explain",
+            "checked",
+            "evidence",
+            "safe",
+            "next step",
+            "signal",
+            "coverage",
+        )
+    ):
+        return dict(
+            answer="I can only explain risk, checks and next steps for selected records.",
+            citations=[],
+        )
+    lines = []
+    for i, item in enumerate(items, 1):
+        reasons = (
+            ", ".join(r["text"] + f" (+{r['points']})" for r in item["reasons"])
+            or "No local flags"
+        )
+        checks = ", ".join(
+            f"{s} {item['facts'].get(s, {}).get('status', 'not requested')}"
+            for s in ("dns", "tls", "rdap")
+        )
+        lines.append(
+            f"[{i}] {item['target']} · {item['score']}/100. {reasons}. Coverage {item['coverage']}. {checks}."
+        )
+    lines.append(
+        "Reputation and page contents were not checked. No score proves safety. Verify the domain independently before sharing information."
+    )
+    return dict(answer="\n".join(lines), citations=data.ids)
+
+
+@api.websocket("/stream")
+async def stream(ws: WebSocket):
+    await ws.accept()
+    try:
+        data = await asyncio.wait_for(ws.receive_json(), 5)
+        cursor = int(data["after"])
+        with database(read=True) as db:
+            user = identity(db, data["token"], ["session"])["owner"]
+            earliest = db.execute(
+                "SELECT min(seq) FROM stream WHERE owner=?", (user,)
+            ).fetchone()[0]
+        if cursor and (not earliest or cursor < earliest):
+            await ws.send_json({"kind": "resync_required", "seq": 0})
+            cursor = 0
+        while True:
+            with database(read=True) as db:
+                identity(db, data["token"], ["session"])
+                rows = db.execute(
+                    "SELECT seq,kind,record FROM stream WHERE owner=? AND seq>? ORDER BY seq LIMIT 100",
+                    (user, cursor),
+                ).fetchall()
+            for row in rows:
+                await ws.send_json(dict(row))
+                cursor = row["seq"]
+            await ws.send_json({"kind": "heartbeat", "seq": cursor})
+            await asyncio.sleep(0.7)
+            try:
+                await asyncio.wait_for(ws.receive_text(), 0.1)
+            except asyncio.TimeoutError:
+                pass
+    except WebSocketDisconnect:
+        pass
+    except (
+        HTTPException,
+        ValueError,
+        OverflowError,
+        KeyError,
+        TypeError,
+        TimeoutError,
+    ):
+        await ws.close(1008)
+
+
+app.include_router(api)
+app.mount(
+    "/",
+    StaticFiles(directory=HERE.parent / "dashboard/dist", html=True, check_dir=False),
+)

@@ -1,0 +1,971 @@
+import { week, streamAddress } from "./trend";
+import React, { useEffect, useState, useRef, FormEvent } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  ShieldCheck,
+  LayoutDashboard,
+  Radio,
+  ScanLine,
+  Bell,
+  History,
+  Settings,
+  Activity,
+  Sparkles,
+  Sun,
+  Moon,
+  LogOut,
+  ArrowUpRight,
+  ArrowRight,
+  X,
+  Globe2,
+  ShieldAlert,
+  Download,
+  Monitor,
+  Network,
+  LockKeyhole,
+  Search,
+  ChevronRight,
+  Menu,
+  Pause,
+  Play,
+} from "lucide-react";
+import "./style.css";
+
+const pages = [
+  "Overview",
+  "Live monitor",
+  "URL scanner",
+  "Alerts",
+  "History",
+  "Copilot",
+  "Intelligence",
+  "Settings",
+];
+const icons = [
+  LayoutDashboard,
+  Radio,
+  ScanLine,
+  Bell,
+  History,
+  Sparkles,
+  Network,
+  Settings,
+];
+type Item = {
+  id: string;
+  seq: number;
+  target: string;
+  observed: string;
+  received: string;
+  kind: string;
+  origin: string;
+  device: string;
+  score: number;
+  severity: string;
+  alert: string;
+  coverage: string;
+  policy: string;
+  reasons: { code: string; text: string; points: number }[];
+  facts: Record<
+    string,
+    { detail: string; status: string; observed: string; ttl: number }
+  >;
+};
+type Pref = { email: string; days: number; network: boolean; muted: boolean };
+type Device = { id: string; monitoring: number; created: number };
+type Stats = {
+  events: number;
+  total: number;
+  alerts: number;
+  high: number;
+  trend: { day: string; total: number; high: number }[];
+};
+const api = async (path: string, method = "GET", data?: unknown) => {
+  const token = sessionStorage.token;
+  const res = await fetch("/api/v1/" + path, {
+    method,
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: "Bearer " + (token || ""),
+    },
+    body: JSON.stringify(data),
+  });
+  const value = await res.json();
+  if (res.status === 401 && token && token === sessionStorage.token) {
+    sessionStorage.removeItem("token");
+    location.reload();
+  }
+  if (!res.ok) throw Error(value.detail || "Request failed");
+  return value;
+};
+function Brand() {
+  return (
+    <div className="brand">
+      <ShieldCheck size={32} />
+      NEXUS
+    </div>
+  );
+}
+function Login() {
+  const [newUser, setNew] = useState(false),
+    [error, err] = useState(""),
+    [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setBusy(true);
+    err("");
+    try {
+      sessionStorage.token = (
+        await api(
+          "auth/" + (newUser ? "register" : "login"),
+          "POST",
+          Object.fromEntries(new FormData(e.currentTarget)),
+        )
+      ).token;
+      location.reload();
+    } catch (e) {
+      err(String(e));
+      setBusy(false);
+    }
+  }
+  return (
+    <main className="login">
+      <section>
+        <Brand />
+        <small>Browser intelligence</small>
+        <h1>
+          Understand the risk
+          <br />
+          behind <em>every link.</em>
+        </h1>
+        <p>
+          Inspect a URL, follow browser activity and review the evidence behind
+          each alert.
+        </p>
+        <div className="row">
+          <LockKeyhole /> Local storage · Monitoring off by default
+        </div>
+      </section>
+      <form className="panel" onSubmit={submit}>
+        <h2>{newUser ? "Create local account" : "Welcome back"}</h2>
+        <p>
+          {newUser
+            ? "History stays on this computer for up to 30 days."
+            : "Sign in to your local workspace."}
+        </p>
+        <label>
+          Email
+          <input
+            required
+            type="email"
+            name="email"
+            autoComplete="email"
+            placeholder="you@example.com"
+          />
+        </label>
+        <label>
+          Password
+          <input
+            name="password"
+            type="password"
+            required
+            minLength={10}
+            maxLength={72}
+            autoComplete={newUser ? "new-password" : "current-password"}
+            placeholder="10 characters or more"
+          />
+        </label>
+        {error && <p role="alert">{error}</p>}
+        <button className="primary" disabled={busy}>
+          {newUser ? "Create account" : "Sign in"} <ArrowRight />
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setNew(!newUser);
+            err("");
+          }}
+        >
+          {newUser ? "Back to sign in" : "Create local account"}
+        </button>
+      </form>
+    </main>
+  );
+}
+function Trend({ stats }: { stats: Stats }) {
+  const days = week();
+  const max = Math.max(...stats.trend.map((t) => t.total), 1);
+  return (
+    <section className="panel">
+      <div className="spread">
+        <h2>Assessment activity</h2>
+        <small>7 days · UTC</small>
+      </div>
+      <div className="chart">
+        {days.map((day) => {
+          const v = stats.trend.find((t) => t.day === day);
+          return (
+            <div key={day}>
+              <b>{v?.total || 0}</b>
+              <div
+                className="bar"
+                style={{ height: (96 * (v?.total || 0)) / max }}
+              >
+                <div style={{ height: (96 * (v?.high || 0)) / max }} />
+              </div>
+              {new Date(day).toLocaleDateString("en", {
+                weekday: "short",
+                timeZone: "UTC",
+              })}
+            </div>
+          );
+        })}
+      </div>
+      <div className="legend">
+        <i /> Below 50 <i /> High or critical
+      </div>
+    </section>
+  );
+}
+function currentPage() {
+  try {
+    return decodeURIComponent(location.hash.slice(1));
+  } catch {
+    return "";
+  }
+}
+function App() {
+  const [page, setPage] = useState(Math.max(0, pages.indexOf(currentPage()))),
+    [menu, setMenu] = useState(false);
+  const [light, setLight] = useState(localStorage.theme === "light"),
+    [stats, setStats] = useState<Stats>(),
+    [prefs, setPreferences] = useState<Pref>(),
+    [devices, setDevices] = useState<Device[]>([]),
+    [diag, setDiagnostics] = useState<Record<string, string>>({});
+  const [rows, setRows] = useState<Item[]>([]),
+    [selected, setSelected] = useState<Item>(),
+    [err, setError] = useState(""),
+    [busy, setBusy] = useState(false),
+    [search, setSearch] = useState(""),
+    [paused, setPaused] = useState(false),
+    [before, setBefore] = useState<number[]>([]);
+  const [live, setLive] = useState(false),
+    [stamp, setStamp] = useState(""),
+    [rev, refresh] = useState(0),
+    [code, setCode] = useState(""),
+    [result, setAnswer] = useState(""),
+    [ids, setIds] = useState<string[]>([]),
+    [sources, setSources] = useState<string[]>([]);
+  const dialog = useRef<HTMLDialogElement>(null);
+  function go(index: number) {
+    location.hash = pages[index];
+    setPage(index);
+    setMenu(false);
+    setBefore([]);
+    setSearch("");
+    setPaused(false);
+    setRows([]);
+    setError("");
+    setSelected(undefined);
+    setCode("");
+    setAnswer("");
+    setSources([]);
+  }
+  useEffect(() => {
+    const route = () => {
+      const index = pages.indexOf(currentPage());
+      if (index !== page) go(Math.max(index, 0));
+    };
+    addEventListener("hashchange", route);
+    return () => removeEventListener("hashchange", route);
+  }, [page]);
+  useEffect(() => {
+    if (selected) dialog.current?.showModal();
+    else dialog.current?.close();
+  }, [!!selected]);
+  useEffect(() => {
+    let done = false,
+      ws: WebSocket,
+      retry: number,
+      last = 0,
+      cursor = 0,
+      attempts = 0;
+    function connect() {
+      ws = new WebSocket(streamAddress(location.origin));
+      ws.onopen = () =>
+        ws.send(JSON.stringify({ token: sessionStorage.token, after: cursor }));
+      ws.onmessage = (e) => {
+        const msg = JSON.parse(e.data);
+        cursor = msg.seq;
+        last = Date.now();
+        setLive(true);
+        attempts = 0;
+        if (msg.kind !== "heartbeat") refresh((v) => v + 1);
+      };
+      ws.onclose = () => {
+        setLive(false);
+        if (!done)
+          retry = window.setTimeout(
+            connect,
+            Math.min(30000, 1000 * 2 ** attempts++) + Math.random() * 700,
+          );
+      };
+    }
+    connect();
+    const timer = setInterval(() => {
+      if (Date.now() - last > 12000) {
+        setLive(false);
+        if (ws.readyState === 1) ws.close();
+      }
+      if (!document.hidden) refresh((v) => v + 1);
+    }, 10000);
+    return () => {
+      done = true;
+      clearInterval(timer);
+      clearTimeout(retry);
+      ws.close();
+    };
+  }, []);
+  useEffect(() => {
+    if (paused) return;
+    let stale = false;
+    const path =
+      (page === 1 ? "events" : page === 3 ? "alerts" : "assessments") +
+      "?q=" +
+      encodeURIComponent(search) +
+      (before.length ? "&before=" + before.at(-1) : "");
+    const timer = setTimeout(
+      async () => {
+        try {
+          const [stats, list, pref, dev, health, item] = await Promise.all([
+            api("dashboard"),
+            api(path),
+            api("preferences"),
+            api("devices"),
+            page === 6 ? api("diagnostics") : {},
+            selected ? api("assessments/" + selected.id) : undefined,
+          ]);
+          if (!stale) {
+            setStats(stats);
+            setRows(list);
+            setPreferences(pref);
+            setDevices(dev);
+            setDiagnostics(health);
+            if (item) setSelected(item);
+            setStamp(new Date().toLocaleTimeString());
+            setError((prev) => (prev.startsWith("Sync failed") ? "" : prev));
+          }
+        } catch (e) {
+          if (!stale) setError("Sync failed · " + String(e));
+        }
+      },
+      search ? 240 : 80,
+    );
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  }, [page, rev, search, paused, before, selected?.id]);
+  async function run(fn: () => Promise<void>) {
+    setBusy(true);
+    setError("");
+    try {
+      await fn();
+      refresh((v) => v + 1);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  function save(fields: Partial<Pref>) {
+    run(async () => {
+      setPreferences(
+        await api("preferences", "PATCH", { ...prefs, ...fields }),
+      );
+      if (fields.network === false) setSources([]);
+    });
+  }
+  function scan(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const url = new FormData(e.currentTarget).get("url");
+    run(async () => {
+      setSelected(await api("assessments", "POST", { url, sources }));
+    });
+  }
+  const scanner = (
+    <form onSubmit={scan} className="scan">
+      <Globe2 />
+      <input
+        aria-label="URL"
+        name="url"
+        type="url"
+        required
+        maxLength={4096}
+        placeholder="https://example.com"
+      />
+      <button disabled={busy} className="primary">
+        <ScanLine />
+        {busy ? "Working…" : "Scan URL"}
+      </button>
+    </form>
+  );
+  function list(items: Item[]) {
+    return items.length ? (
+      items.map((r) => (
+        <button className="entry" key={r.id} onClick={() => setSelected(r)}>
+          <span className="tile">
+            <Globe2 />
+          </span>
+          <span className="grow">
+            <strong>{r.target}</strong>
+            <small>
+              {r.kind} · {new Date(r.observed).toLocaleString()}
+            </small>
+          </span>
+          {page === 3 && <span>{r.alert}</span>}
+          <span className={"badge " + r.severity}>
+            {r.score} · {r.severity}
+          </span>
+          <ChevronRight />
+        </button>
+      ))
+    ) : (
+      <div className="empty">
+        <Activity />
+        <h3>
+          {search
+            ? "No matching records"
+            : page === 3
+              ? "No alerts"
+              : page === 1
+                ? "Waiting for browser events"
+                : "No assessments yet"}
+        </h3>
+        {page === 1
+          ? "Pair a browser in Settings and enable monitoring."
+          : page === 3
+            ? "High-risk assessments will appear here."
+            : "Scan a URL or connect a browser to get started."}
+      </div>
+    );
+  }
+  return (
+    <div className={"shell " + (light ? "light" : "")}>
+      <aside className={menu ? "open" : ""}>
+        <Brand />
+        <small>Workspace</small>
+        {pages.map((title, i) => {
+          const Icon = icons[i];
+          return (
+            <button
+              key={i}
+              aria-label={title}
+              className={page === i ? "active" : ""}
+              onClick={() => go(i)}
+            >
+              <Icon />
+              {title}
+              {i === 3 && !!stats?.alerts && <b>{stats.alerts}</b>}
+            </button>
+          );
+        })}
+        <footer>
+          <p>{prefs?.email}</p>
+          <button
+            onClick={() =>
+              run(async () => {
+                await api("auth/logout", "POST");
+                sessionStorage.clear();
+                location.href = "/";
+              })
+            }
+          >
+            <LogOut />
+            Sign out
+          </button>
+        </footer>
+      </aside>
+      <main>
+        <header>
+          <button
+            aria-label="Navigation"
+            className="menu"
+            onClick={() => setMenu(!menu)}
+          >
+            <Menu />
+          </button>
+          <div className="grow">
+            NEXUS <span> / </span> {pages[page]}
+          </div>
+          <small className="time">{stamp && "Synced " + stamp}</small>
+          <span className={"status " + (live ? "ok" : "")}>
+            ● {paused ? "Paused" : live ? "Live" : "Reconnecting"}
+          </span>
+          <button
+            aria-label="Switch theme"
+            onClick={() => {
+              localStorage.theme = light ? "dark" : "light";
+              setLight(!light);
+            }}
+          >
+            {light ? <Moon /> : <Sun />}
+          </button>
+        </header>
+        <article>
+          <div className="spread">
+            <h1>{pages[page]}</h1>
+            {page === 0 && (
+              <button onClick={() => go(7)}>
+                <Monitor />
+                {devices.length} paired <ArrowUpRight />
+              </button>
+            )}
+            {page === 1 && (
+              <button onClick={() => setPaused(!paused)}>
+                {paused ? <Play /> : <Pause />}
+                {paused ? "Resume" : "Pause"}
+              </button>
+            )}
+          </div>
+          {err && <p role="alert">{err}</p>}
+          {!stats || !prefs ? (
+            <p>Loading workspace…</p>
+          ) : (
+            <>
+              {page === 0 && (
+                <>
+                  {scanner}
+                  <div className="cards">
+                    {[
+                      ["Assessments", stats.total, ScanLine],
+                      ["Browser events", stats.events, Activity],
+                      ["High or critical", stats.high, ShieldAlert],
+                      ["Unread alerts", stats.alerts, Bell],
+                    ].map(([label, value, Icon]: any, i) => (
+                      <button
+                        className="panel metric"
+                        key={label}
+                        onClick={() => go([4, 1, 4, 3][i])}
+                      >
+                        <Icon />
+                        <span>{label}</span>
+                        <strong>{value}</strong>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="split">
+                    <Trend stats={stats} />
+                    <section className="panel">
+                      <h2>Browser monitoring</h2>
+                      <div className="row">
+                        <span className="tile">
+                          <Radio />
+                        </span>
+                        {devices.filter((d) => d.monitoring).length} enabled of{" "}
+                        {devices.length} paired
+                      </div>
+                      <p>
+                        Collect origins and redirect metadata only. History
+                        expires after {prefs.days} days.
+                      </p>
+                      <button className="link" onClick={() => go(7)}>
+                        Manage devices <ArrowRight />
+                      </button>
+                    </section>
+                  </div>
+                  <section className="panel">
+                    <div className="spread">
+                      <h2>Recent activity</h2>
+                      <button className="link" onClick={() => go(4)}>
+                        View history <ArrowRight />
+                      </button>
+                    </div>
+                    {list(rows.slice(0, 5))}
+                  </section>
+                </>
+              )}
+              {page === 2 && (
+                <section className="panel">
+                  <h2>Inspect a link</h2>
+                  <p>
+                    Local rules inspect the full URL. Only the origin and
+                    indicators are retained. No page is visited.
+                  </p>
+                  {scanner}
+                  <h3>Optional network checks</h3>
+                  {prefs.network ? (
+                    <>
+                      <p>
+                        Selected checks disclose the hostname to DNS and the TLS
+                        endpoint or the registered domain to RDAP.
+                      </p>
+                      {["dns", "tls", "rdap"].map((s) => (
+                        <label key={s}>
+                          <input
+                            type="checkbox"
+                            checked={sources.includes(s)}
+                            onChange={() =>
+                              setSources(
+                                sources.includes(s)
+                                  ? sources.filter((x) => x !== s)
+                                  : [...sources, s],
+                              )
+                            }
+                          />
+                          {s.toUpperCase()}
+                        </label>
+                      ))}
+                    </>
+                  ) : (
+                    <button onClick={() => go(7)}>
+                      Disabled · Change in Settings <ArrowRight />
+                    </button>
+                  )}
+                </section>
+              )}
+              {[1, 3, 4, 5].includes(page) && (
+                <section className="panel">
+                  <div className="row">
+                    <Search />
+                    <input
+                      aria-label="Filter domains"
+                      value={search}
+                      onChange={(e) => {
+                        setSearch(e.target.value);
+                        setBefore([]);
+                      }}
+                      placeholder="Filter by domain"
+                    />
+                    {page === 4 && (
+                      <button
+                        onClick={() =>
+                          run(async () => {
+                            const blob = new Blob(
+                              [
+                                JSON.stringify(
+                                  await api("exports", "POST"),
+                                  null,
+                                  2,
+                                ),
+                              ],
+                              { type: "application/json" },
+                            );
+                            const a = document.createElement("a");
+                            a.href = URL.createObjectURL(blob);
+                            a.download = "nexus-history.json";
+                            a.click();
+                            setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+                          })
+                        }
+                      >
+                        <Download />
+                        Export
+                      </button>
+                    )}
+                  </div>
+                  {page === 3 && (
+                    <p>
+                      Risk ≥ 50 · One alert per origin every 30 minutes ·{" "}
+                      {prefs.muted ? "Muted" : "Enabled"}
+                    </p>
+                  )}
+                  {page === 5 ? (
+                    <>
+                      <p>
+                        Select up to two assessments. Local Copilot explains
+                        risk, coverage and next steps.
+                      </p>
+                      {rows.map((r) => (
+                        <label key={r.id}>
+                          <input
+                            type="checkbox"
+                            disabled={!ids.includes(r.id) && ids.length >= 2}
+                            checked={ids.includes(r.id)}
+                            onChange={() => {
+                              setIds(
+                                ids.includes(r.id)
+                                  ? ids.filter((id) => id !== r.id)
+                                  : [...ids, r.id],
+                              );
+                              setAnswer("");
+                            }}
+                          />
+                          {r.target} · {new Date(r.observed).toLocaleString()}
+                        </label>
+                      ))}
+                      {!rows.length && <p>No matching assessments.</p>}
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const question = new FormData(e.currentTarget).get(
+                            "question",
+                          );
+                          run(async () =>
+                            setAnswer(
+                              (
+                                await api("copilot/query", "POST", {
+                                  ids,
+                                  question,
+                                })
+                              ).answer,
+                            ),
+                          );
+                        }}
+                      >
+                        <input
+                          aria-label="Question"
+                          name="question"
+                          defaultValue="Explain the risk and compare evidence"
+                          required
+                        />
+                        <button
+                          className="primary"
+                          disabled={!ids.length || busy}
+                        >
+                          Ask Copilot
+                        </button>
+                      </form>
+                      {result && (
+                        <>
+                          <p className="answer">{result}</p>
+                          {ids.map((id, i) => (
+                            <button
+                              key={id}
+                              onClick={() =>
+                                run(async () =>
+                                  setSelected(await api("assessments/" + id)),
+                                )
+                              }
+                            >
+                              [{i + 1}] View evidence · {id.slice(0, 8)}
+                            </button>
+                          ))}
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    list(rows)
+                  )}
+                  <div className="spread">
+                    {before.length > 0 && (
+                      <button onClick={() => setBefore(before.slice(0, -1))}>
+                        Newer
+                      </button>
+                    )}
+                    {rows.length === 50 && (
+                      <button
+                        onClick={() => setBefore([...before, rows[49].seq])}
+                      >
+                        Older
+                      </button>
+                    )}
+                  </div>
+                </section>
+              )}
+              {page === 6 && (
+                <section className="panel">
+                  <h2>Local diagnostics</h2>
+                  <p>
+                    Network checks are{" "}
+                    {prefs.network ? "available by request" : "disabled"}.
+                    Provider connectivity is measured during a scan.
+                  </p>
+                  {Object.entries(diag).map(([k, v]) => (
+                    <div className="line" key={k}>
+                      {k.replaceAll("_", " ")}
+                      <strong>{v}</strong>
+                    </div>
+                  ))}
+                </section>
+              )}
+              {page === 7 && (
+                <>
+                  <section className="panel">
+                    <h2>Paired browsers</h2>
+                    <p>
+                      Load the unpacked extension, then enter a one-time code in
+                      its popup. Monitoring starts off.
+                    </p>
+                    <button
+                      className="primary"
+                      onClick={() =>
+                        run(async () =>
+                          setCode((await api("devices/code", "POST")).code),
+                        )
+                      }
+                    >
+                      Generate pairing code
+                    </button>
+                    {code && (
+                      <p>
+                        Valid once for 5 minutes · <code>{code}</code>
+                      </p>
+                    )}
+                    {devices.map((d) => (
+                      <div key={d.id} className="line">
+                        Browser {d.id.slice(0, 8)} ·{" "}
+                        {d.monitoring ? "Enabled" : "Off"}
+                        <button
+                          onClick={() =>
+                            run(async () => {
+                              await api("devices/" + d.id, "DELETE");
+                            })
+                          }
+                        >
+                          Unlink
+                        </button>
+                      </div>
+                    ))}
+                  </section>
+                  <section className="panel">
+                    <h2>Privacy & alerts</h2>
+                    <label>
+                      Keep history for{" "}
+                      <select
+                        value={prefs.days}
+                        onChange={(e) => {
+                          const days = +e.target.value;
+                          if (
+                            days >= prefs.days ||
+                            confirm("Delete older records now?")
+                          )
+                            save({ days });
+                        }}
+                      >
+                        {[1, 7, 14, 30].map((n) => (
+                          <option key={n} value={n}>
+                            {n} days
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={!!prefs.network}
+                        onChange={(e) => save({ network: e.target.checked })}
+                      />
+                      Allow optional DNS, TLS and RDAP checks per scan
+                    </label>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={!!prefs.muted}
+                        onChange={(e) => save({ muted: e.target.checked })}
+                      />
+                      Mute new high-risk alerts
+                    </label>
+                    <button
+                      className="danger"
+                      onClick={() => {
+                        if (
+                          confirm(
+                            "Permanently delete this account, its paired devices and all history?",
+                          )
+                        )
+                          run(async () => {
+                            await api("me/data", "DELETE");
+                            sessionStorage.clear();
+                            location.href = "/";
+                          });
+                      }}
+                    >
+                      Delete account and data
+                    </button>
+                  </section>
+                </>
+              )}
+            </>
+          )}
+        </article>
+      </main>
+      <dialog ref={dialog} onCancel={() => setSelected(undefined)}>
+        {selected && (
+          <>
+            <div className="spread">
+              <small>Assessment · {selected.policy}</small>
+              <button aria-label="Close" onClick={() => setSelected(undefined)}>
+                <X />
+              </button>
+            </div>
+            <h2>{selected.target}</h2>
+            <p>
+              {selected.kind} · {new Date(selected.observed).toLocaleString()}{" "}
+              {selected.device && "· Browser " + selected.device.slice(0, 8)}
+            </p>
+            {selected.origin && <p>Redirected from {selected.origin}</p>}
+            <div className="spread">
+              <strong className={"badge " + selected.severity}>
+                {selected.score}/100 · {selected.severity}
+              </strong>
+              Coverage {selected.coverage}
+            </div>
+            <h3>Local indicators</h3>
+            {selected.reasons.length ? (
+              selected.reasons.map((r) => (
+                <div key={r.code} className="line">
+                  {r.text}
+                  <strong>+{r.points}</strong>
+                </div>
+              ))
+            ) : (
+              <p>No local rule matched.</p>
+            )}
+            {["dns", "tls", "rdap"].map((s) => {
+              const f = selected.facts[s];
+              return (
+                <div className="line" key={s}>
+                  <strong>{s.toUpperCase()}</strong>
+                  <span>
+                    {f?.status || "Not requested"} {f?.detail}
+                    {f?.observed && (
+                      <small>{new Date(f.observed).toLocaleString()}</small>
+                    )}
+                  </span>
+                </div>
+              );
+            })}
+            <p>
+              Reputation unavailable. This score is a heuristic, not a
+              probability or a guarantee of safety.
+            </p>
+            {selected.alert && (
+              <div className="row">
+                {["read", "dismissed"].map((state) => (
+                  <button
+                    key={state}
+                    onClick={() =>
+                      run(async () => {
+                        await api(
+                          "alerts/" + selected.id + "?state=" + state,
+                          "PATCH",
+                        );
+                        setSelected(undefined);
+                      })
+                    }
+                  >
+                    {state === "read" ? "Mark read" : "Dismiss"}
+                  </button>
+                ))}
+              </div>
+            )}
+            <button
+              className="primary"
+              onClick={() => {
+                setIds([selected.id]);
+                go(5);
+              }}
+            >
+              <Sparkles />
+              Explain with Copilot
+            </button>
+          </>
+        )}
+      </dialog>
+    </div>
+  );
+}
+createRoot(document.getElementById("root")!).render(
+  sessionStorage.token ? <App /> : <Login />,
+);

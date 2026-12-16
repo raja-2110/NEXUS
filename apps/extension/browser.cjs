@@ -1,0 +1,247 @@
+// Run after both builds. Never use an existing database or browser profile.
+const { chromium } = require("playwright"),
+  fs = require("node:fs"),
+  http = require("node:http"),
+  path = require("node:path"),
+  os = require("node:os"),
+  assert = require("node:assert/strict"),
+  { spawn } = require("node:child_process");
+const root = path.resolve(__dirname, "../.."),
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-")),
+  home = "http://127.0.0.1:8765";
+let dist = path.join(__dirname, "dist");
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(fn) {
+  for (let i = 0; i < 60; i++) {
+    if (await fn()) return;
+    await wait(200);
+  }
+  throw Error("Timed out: " + fn);
+}
+const ui = process.argv.includes("--dashboard");
+let context, server, child;
+const button = (page, name) =>
+  page.getByRole("button", { name, exact: true }).click();
+async function main() {
+  if (
+    await fetch(home).then(
+      () => true,
+      () => false,
+    )
+  )
+    throw Error("Stop NEXUS on 8765 before running isolated tests");
+  child = spawn(
+    process.env.PYTHON ||
+      path.join(
+        root,
+        ".venv",
+        process.platform === "win32" ? "Scripts/python.exe" : "bin/python",
+      ),
+    ["-m", "uvicorn", "apps.api.main:app", "--port", "8765", "--no-access-log"],
+    {
+      cwd: root,
+      stdio: "inherit",
+      env: { ...process.env, NEXUS_DB: path.join(tmp, "test.db") },
+    },
+  );
+  await until(() =>
+    fetch(home + "/api/v1/health").then(
+      (r) => r.ok,
+      () => false,
+    ),
+  );
+  server = http.createServer((req, res) => {
+    if (req.url.startsWith("/jump"))
+      res.writeHead(302, { Location: "/destination?private=123" });
+    res.end(
+      "A controlled page for testing the browser integration in a temporary workspace.",
+    );
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const site = "http://127.0.0.1:" + server.address().port;
+  // Headless runners cannot handle the native permission prompt.
+  if (process.argv.includes("--fixture-permissions")) {
+    const fixture = path.join(tmp, "extension");
+    fs.cpSync(dist, fixture, { recursive: true });
+    const file = path.join(fixture, "manifest.json");
+    const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
+    manifest.permissions.push(...manifest.optional_permissions);
+    manifest.host_permissions.push(...manifest.optional_host_permissions);
+    delete manifest.optional_host_permissions;
+    delete manifest.optional_permissions;
+    fs.writeFileSync(file, JSON.stringify(manifest));
+    dist = fixture;
+  }
+  context = await chromium.launchPersistentContext(path.join(tmp, "profile"), {
+    headless: true,
+    ignoreDefaultArgs: ["--disable-extensions"],
+    channel: "chromium",
+    executablePath: process.env.CHROMIUM,
+    viewport: { width: 1330, height: 840 },
+    args: ui
+      ? []
+      : ["--disable-extensions-except=" + dist, "--load-extension=" + dist],
+  });
+  const sw = ui
+    ? null
+    : context.serviceWorkers()[0] ||
+      (await context.waitForEvent("serviceworker", { timeout: 9000 }));
+  const page = await context.newPage();
+  page.setDefaultTimeout(8000);
+  page.on("pageerror", (e) => console.log("page error", e));
+  page.on("response", (r) => {
+    if (r.status() >= 400) console.log(r.status(), r.url());
+  });
+  await page.goto(home);
+  await button(page, "Create local account");
+  await page.getByLabel("Email").fill("demo@example.org");
+  await page.getByLabel("Password").fill(require("node:crypto").randomUUID());
+  await button(page, "Create account");
+  await page.getByText("No assessments yet").waitFor();
+  console.log("Registration and empty state passed");
+  await page
+    .getByLabel("URL", { exact: true })
+    .fill("http://name@secure.login.a.b.paypa1.com/path?hidden=true");
+  await button(page, "Scan URL");
+  await page.getByText("Embedded user information").waitFor();
+  await button(page, "Explain with Copilot");
+  await button(page, "Ask Copilot");
+  await page.locator(".answer").waitFor();
+  await button(page, "Settings");
+  await button(page, "Generate pairing code");
+  const code = await page.locator("code").textContent();
+  const popup = await context.newPage();
+  popup.on("pageerror", console.log);
+  popup.setDefaultTimeout(6000);
+  const invoke = async (path, token, body, method = "POST") => {
+    const response = await fetch(home + "/api/v1/" + path, {
+      method,
+      headers: {
+        Authorization: "Bearer " + token,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+    assert(response.ok, path + " " + response.status);
+    return response.json();
+  };
+  let token;
+  if (ui) {
+    token = (await invoke("devices/pair", "", { code })).token;
+    await invoke("devices/self?enabled=true", token, undefined, "PATCH");
+  } else {
+    await popup.goto(
+      "chrome-extension://" + new URL(sw.url()).host + "/popup.html",
+    );
+    await popup.fill("#code", code);
+    await button(popup, "Pair browser");
+    await popup.getByText(/Optional monitoring/).waitFor();
+  }
+  const target = await context.newPage();
+  await target.goto(site + "/off");
+  const count = () =>
+    page.evaluate(
+      async () =>
+        (
+          await (
+            await fetch("/api/v1/events", {
+              headers: { Authorization: "Bearer " + sessionStorage.token },
+            })
+          ).json()
+        ).length,
+    );
+  assert.equal(await count(), 0);
+  await button(page, "Live monitor");
+  if (!ui) {
+    await button(popup, "Enable monitoring");
+    await wait(1200);
+    console.log("Popup", await popup.locator("body").innerText());
+    await popup.getByText("Monitoring on", { exact: true }).waitFor();
+  }
+  const start = Date.now();
+  if (ui)
+    await invoke("events/batch", token, {
+      events: ["redirect", "navigation"].map((kind) => ({
+        kind,
+        id: require("node:crypto").randomUUID(),
+        observed: new Date().toISOString(),
+        url: site + "/test?private=true",
+        origin: kind === "redirect" ? site : undefined,
+      })),
+    });
+  await target.goto(site + "/jump?secret=true");
+  await page.locator(".entry").first().waitFor();
+  console.log("Live UI latency ms", Date.now() - start);
+  await until(async () => (await count()) === 2);
+  const events = await page.evaluate(
+    async () =>
+      await (
+        await fetch("/api/v1/events", {
+          headers: { Authorization: "Bearer " + sessionStorage.token },
+        })
+      ).json(),
+  );
+  assert(events.every((e) => e.target === site));
+  assert(events.some((e) => e.kind === "redirect"));
+  await button(page, "Overview");
+  await page.locator(".entry").nth(2).waitFor();
+  const shot = async (name) => {
+    if (process.env.SHOTS)
+      await page.screenshot({
+        path: path.join(process.env.SHOTS, name + ".png"),
+        fullPage: true,
+      });
+  };
+  await shot("overview");
+  for (const name of [
+    "Live monitor",
+    "URL scanner",
+    "Alerts",
+    "History",
+    "Copilot",
+    "Intelligence",
+    "Settings",
+    "Overview",
+  ]) {
+    await button(page, name);
+    await page.setViewportSize({ width: 360, height: 760 });
+    await wait(300);
+    assert(
+      await page.evaluate(() => document.documentElement.scrollWidth <= 360),
+      name,
+    );
+    if (name === "Overview") await shot("mobile");
+    await page.setViewportSize({ width: 1330, height: 840 });
+  }
+  if (ui) await invoke("devices/self?enabled=false", token, undefined, "PATCH");
+  else {
+    await button(popup, "Disable monitoring");
+    await popup.getByText("Monitoring off", { exact: true }).waitFor();
+  }
+  await target.goto(site + "/stopped");
+  await wait(800);
+  assert.equal(await count(), 2);
+  await button(page, "Settings");
+  page.once("dialog", (d) => d.accept());
+  await button(page, "Delete account and data");
+  await page.getByText("Welcome back").waitFor();
+  console.log(
+    ui ? "Dashboard with API fixtures passed" : "Extension integration passed",
+  );
+}
+main()
+  .catch((e) => {
+    console.error(e);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await context?.close();
+    server?.close();
+    child?.kill();
+    if (child && child.exitCode === null)
+      await Promise.race([
+        new Promise((r) => child.once("exit", r)),
+        wait(3000),
+      ]);
+    fs.rmSync(tmp, { force: true, recursive: true, maxRetries: 3 });
+  });

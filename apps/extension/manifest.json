@@ -1,0 +1,13 @@
+{
+  "name": "NEXUS · Browser intelligence",
+  "manifest_version": 3,
+  "version": "1.0.0",
+  "incognito": "not_allowed",
+  "minimum_chrome_version": "120",
+  "permissions": ["storage", "activeTab", "scripting", "alarms"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
+  "optional_permissions": ["webRequest"],
+  "background": { "service_worker": "worker.js" },
+  "action": { "default_popup": "popup.html", "default_title": "NEXUS" }
+}

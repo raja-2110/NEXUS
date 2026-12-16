@@ -1,34 +1,47 @@
-name: NEXUS CI
-
-on:
-  push:
-  pull_request:
-
+name: NEXUS local verification
+on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
-  backend:
-    runs-on: ubuntu-latest
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
-      - run: pip install -r backend/requirements.txt
-      - run: cd backend && pytest -q
-
-  frontend:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
+          python-version: '3.12'
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
-      - run: cd dashboard && npm install && npm run build
-
-  extension:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+          node-version: '24'
+      - if: runner.os == 'Windows'
+        run: ./scripts/setup.ps1
+      - if: runner.os == 'Linux'
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt
+          npm ci --prefix apps/dashboard
+          npm ci --prefix apps/extension
+      - if: runner.os == 'Windows'
+        run: ./scripts/test.ps1
+      - if: runner.os == 'Linux'
+        run: |
+          .venv/bin/python -m pytest -q apps/api
+          npm run build --prefix apps/dashboard
+          npm test --prefix apps/dashboard
+          npm run build --prefix apps/extension
+          npm test --prefix apps/extension
+          npm audit --prefix apps/dashboard --audit-level=high
+          npm audit --prefix apps/extension --audit-level=high
+      - run: npx playwright install chromium
+        working-directory: apps/extension
+      - run: node apps/extension/browser.cjs --dashboard
+      - run: node apps/extension/browser.cjs --fixture-permissions
+      - uses: actions/upload-artifact@v4
         with:
-          node-version: "22"
-      - run: cd browser-extension && npm install && npm run build && npm test
+          name: extension-${{ matrix.os }}
+          path: apps/extension/dist/

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>NEXUS</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>NEXUS <span id="state"></span></header>
+    <h2 id="domain"></h2>
+    <section id="pair" hidden>
+      <p>Enter the five-minute code from Dashboard → Settings.</p>
+      <input
+        id="code"
+        placeholder="Pairing code"
+        aria-label="Pairing code"
+      /><button id="connect">Pair browser</button>
+    </section>
+    <section id="controls" hidden>
+      <p id="privacy"></p>
+      <button id="toggle"></button>
+      <p id="queue"></p>
+      <button id="scan">Scan this page</button
+      ><button id="summary">Summarize page locally</button>
+      <p id="result"></p>
+      <button id="unlink">Unlink browser</button>
+    </section>
+    <p role="alert" id="error"></p>
+    <button id="dashboard">Open dashboard ↗</button>
+    <script src="popup.js"></script>
+  </body>
+</html>

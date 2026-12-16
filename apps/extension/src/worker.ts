@@ -1,0 +1,122 @@
+import { access, request, origin } from "./common";
+type EventData = {
+  id: string;
+  kind: string;
+  url: string;
+  observed: string;
+  origin?: string;
+};
+const local = chrome.storage.local;
+let chain = Promise.resolve();
+function serialized(fn: () => Promise<void>) {
+  const task = chain.then(fn);
+  chain = task.catch(() => {});
+  return task;
+}
+async function stop() {
+  await local.set({ enabled: false, queue: [], retry: 0, next: 0 });
+  await chrome.action.setBadgeText({ text: "" });
+  const { token } = await local.get("token");
+  if (token) await request("devices/self?enabled=false", "PATCH");
+}
+async function sync(event?: EventData) {
+  const state = await local.get(null);
+  if (!state.enabled || !state.token) return;
+  if (!(await chrome.permissions.contains(access))) {
+    await stop();
+    return;
+  }
+  const previous: EventData[] = state.queue || [];
+  if (event) previous.push(event);
+  const queue = previous
+    .filter((e) => Date.now() - Date.parse(e.observed) < 86400000)
+    .slice(-500);
+  const dropped = (state.dropped || 0) + previous.length - queue.length;
+  await local.set({ queue, dropped });
+  if (Date.now() < (state.next || 0)) return;
+  try {
+    if (queue.length) {
+      const result = await request("events/batch", "POST", {
+        events: queue.slice(0, 50),
+      });
+      await local.set({
+        queue: queue.slice(50),
+        dropped: dropped + result.errors.length,
+      });
+    } else if (!(await request("devices/self")).monitoring) {
+      await stop();
+      return;
+    }
+    await local.set({
+      retry: 0,
+      next: 0,
+      lastSync: Date.now(),
+      offline: false,
+    });
+    await chrome.action.setBadgeText({ text: "ON" });
+  } catch (e) {
+    const retry = Math.min((state.retry || 0) + 1, 6);
+    await local.set({
+      retry,
+      next: Date.now() + Math.random() * 1000 + 2 ** retry * 1000,
+      offline: true,
+    });
+    await chrome.action.setBadgeText({
+      text: (await local.get("token")).token ? "!" : "",
+    });
+  }
+}
+function record(url: string, from?: string) {
+  const target = origin(url);
+  if (!target || (from && !origin(from))) return;
+  const data = {
+    url: target,
+    origin: origin(from) || undefined,
+    id: crypto.randomUUID(),
+    observed: new Date().toISOString(),
+    kind: from ? "redirect" : "navigation",
+  };
+  void serialized(() => sync(data));
+}
+const filter = { urls: access.origins, types: ["main_frame" as const] };
+function navigation(d: chrome.webRequest.WebResponseCacheDetails) {
+  if (d.tabId >= 0) record(d.url);
+}
+function redirect(d: chrome.webRequest.WebRedirectionResponseDetails) {
+  if (d.tabId >= 0) record(d.redirectUrl, d.url);
+}
+function listen() {
+  if (!chrome.webRequest) return;
+  if (!chrome.webRequest.onCompleted.hasListener(navigation))
+    chrome.webRequest.onCompleted.addListener(navigation, filter);
+  if (!chrome.webRequest.onBeforeRedirect.hasListener(redirect))
+    chrome.webRequest.onBeforeRedirect.addListener(redirect, filter);
+}
+listen();
+chrome.permissions.onAdded.addListener(listen);
+chrome.permissions.onRemoved.addListener(() => void serialized(stop));
+chrome.alarms.onAlarm.addListener(() => void serialized(() => sync()));
+chrome.alarms.create("sync", { periodInMinutes: 0.5 });
+chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+  serialized(async () => {
+    if (msg === "enable") {
+      if (!(await chrome.permissions.contains(access)))
+        throw Error("Permission required");
+      await request("devices/self?enabled=true", "PATCH");
+      await local.set({ enabled: true, queue: [], next: 0 });
+      listen();
+      await sync();
+    } else if (msg === "disable") {
+      await stop();
+      await chrome.permissions.remove(access);
+    } else if (msg === "unlink") {
+      await stop();
+      await request("devices/self", "DELETE");
+      await local.clear();
+      await chrome.permissions.remove(access);
+    } else await sync();
+  })
+    .then(() => reply({ ok: true }))
+    .catch((e) => reply({ error: String(e) }));
+  return true;
+});

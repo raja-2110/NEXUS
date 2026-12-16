@@ -1,0 +1,21 @@
+# Verification record
+
+Tested on Linux with Python 3.12.14, Node 24.22.3 and system Chromium 156. The baseline is b72dc5c. Record the build revision with `git rev-parse HEAD`. A separate Python environment successfully installed requirements.txt. Both TypeScript projects built. The test client reports a Starlette/AnyIO deprecation warning. Vite ignores the Lucide client-module directive during bundling.
+
+Run from the repository root after setup with the normal service stopped.
+
+```sh
+.venv/bin/python -m pytest apps/api -q
+npm test --prefix apps/dashboard
+npm test --prefix apps/extension
+npm audit --prefix apps/dashboard
+npm audit --prefix apps/extension
+CHROMIUM=/usr/bin/chromium SHOTS=$PWD/docs node apps/extension/browser.cjs --dashboard
+```
+
+- 13 pytest cases include ownership, rotation, redaction, bounded ingestion, duplicate IDs, replay, alert cooldown, provider fixtures, retention, deletion and 30 supported plus 20 unsupported template questions. These prompts test a bounded local explainer. They do not establish general language understanding.
+- Two Vitest cases cover time boundaries and stream addresses. Three Node tests run the built service worker with simulated Chrome APIs and verify queue bounds, restart, permission loss and credential revocation. Both npm audits returned zero known vulnerabilities at test time.
+- Chromium exercised registration, the empty state, manual URL analysis, Copilot, device pairing via API, WebSocket updates, history and deletion with a temporary SQLite file. The screenshots are from this session. Controlled event fixtures entered through the actual batch endpoint. The viewport test checks horizontal overflow at 360 pixels.
+- The managed browser rejects unpacked extensions. The Playwright Chromium CDN returned HTTP 403. On an extension-capable machine run `npx playwright install chromium` inside apps/extension and then `node browser.cjs --fixture-permissions`. This uses a temporary pre-granted copy of the manifest to exercise actual navigation and redirects. Also verify native permission denial, permission removal, toolbar gestures, on-demand summarization, offline recovery and worker suspension manually with the unmodified build.
+- Provider tests use controlled responses or blocked inputs. No public site, paid API or external AI was queried. The public UCI archive returned HTTP 403. ML inference is disabled. Existing serialized artifacts were excluded because the baseline documents a scikit-learn version mismatch.
+- This implementation targets a single machine and a single API process. No remote deployment, production certification, long-running load guarantee, public provider validation, independent ML evaluation or clean Windows verification is claimed. Optional PostgreSQL/Redis deployment, third-party reputation activation, production monitoring and formal security review remain outside this verified build.
