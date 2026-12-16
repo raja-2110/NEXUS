@@ -613,3 +613,34 @@ form > .primary {
 .login .quick {
   min-width: 0;
 }
+.prompts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.prompts button {
+  font-size: 13px;
+  padding: 7px 10px;
+  color: var(--mint);
+}
+.choices {
+  max-height: 320px;
+  overflow: auto;
+  margin-top: 14px;
+}
+.choices label {
+  border-bottom: 1px solid var(--border);
+  padding: 12px 0;
+  margin: 0;
+}
+.panel form + small {
+  margin-top: 18px;
+}
+.answer {
+  background: var(--bg);
+  padding: 18px;
+  border-radius: 10px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}

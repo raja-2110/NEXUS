@@ -35,3 +35,7 @@ In shared Chromium, the private scanner rejected an incomplete address. It retur
 The worker tests simulate network loss while disabling or unlinking, reload the worker with its saved state and check that it sends only the pending preference or unlink request. These are controlled storage and transport tests. Native Chrome permission dialogs remain a manual check.
 
 ![Private check running on the shared desktop with a local example](private-check.jpg)
+
+### Phase 5 Copilot
+
+API tests exercise owner isolation, history filters, score comparisons, consent and provider payload minimization. A simulated OpenAI response tests both valid advice selection and rejection of arbitrary prose. These tests do not verify live credentials or provider availability. The Chromium flow clears a selection, requests today's alerts and checks the cited assessment's hostname.

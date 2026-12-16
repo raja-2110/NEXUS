@@ -71,3 +71,11 @@ Enable optional checks in Settings, then select **Reputation** in URL scanner. N
 The worker compares the hostname and its parent domains down to the registrable domain. A fresh listing adds 70 points under policy local-1+reputation-1 and follows normal alert preferences. A missing listing gives no assurance of safety. The feed can have false positives and coverage gaps. It is cached in memory until eight hours after publication. Refresh happens on demand, with a five-minute retry cooldown. Stale or unavailable feeds cannot generate new matches. Saved scores describe evidence at scan time.
 
 Run `python -m scripts.check_providers` in the project environment for a public example.org diagnostic. It performs DNS, verified TLS and RDAP checks and downloads the public list. It never visits listed URLs. A push with the marker `[provider-check]` runs this diagnostic on Linux CI. Check each source's reported status separately from the test result.
+
+### Copilot and optional AI
+
+With no selection, try “Show alerts today”, “Recent redirects” or “Highest scoring scans in the last 7 days”. Copilot searches your retained records using keywords and cites up to three results. Today starts at midnight UTC. Select one assessment for a specific check such as “Explain TLS” or two for “Compare risk”. Open the citations to inspect the underlying assessments.
+
+Local explanations work without an API key. To let users opt into OpenAI prioritization, set NEXUS_AI_ENABLED=1 and NEXUS_AI_KEY in the API server environment and restart it. NEXUS_AI_MODEL defaults to gpt-4o-mini. Keep keys out of the dashboard and repository. Provider charges may apply.
+
+For a consented question with selected records and available advice, the server sends scores, signal codes, check statuses and allowed advice codes to OpenAI. It omits the question, URLs and record IDs. Only an allowed code can change which local recommendation appears first. Provider failures fall back to local advice. This feature does not change risk scores or enable the experimental ML model.

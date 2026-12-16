@@ -129,6 +129,13 @@ async function main() {
   await button(page, "Ask Copilot");
   await page.getByText(/I can only explain risk/).waitFor();
   assert.equal(await citation.count(), 0);
+  await button(page, "Clear selection (1)");
+  await button(page, "Show alerts today");
+  await button(page, "Ask Copilot");
+  await page.getByText(/1 matching record/).waitFor();
+  await citation.click();
+  await page.getByRole("dialog").getByRole("heading", { name: /paypa1\.com/ }).waitFor();
+  await button(page, "Close");
   await button(page, "Settings");
   await button(page, "Generate pairing code");
   const code = await page.locator("code").textContent();

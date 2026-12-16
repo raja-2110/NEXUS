@@ -1,4 +1,6 @@
 import asyncio
+import re
+from . import copilot as assistant
 import hashlib
 import json
 import os
@@ -681,55 +683,52 @@ def diagnostics(ctx=account):
         reputation=feed.status(),
         ml="Disabled · Research only",
         **research_metrics(),
-        external_ai="Disabled",
+        external_ai="Opt-in" if assistant.configured() else "Disabled",
     )
 
 
 class Query(BaseModel):
-    ids: list[str] = Field(min_length=1, max_length=2)
+    ids: list[str] = Field(default_factory=list, max_length=2)
     question: str = Field(min_length=1, max_length=500)
+    external: bool = False
+    consent: bool = False
+
+
+@api.get("/copilot/options")
+def options(ctx=account):
+    return {"external": assistant.configured()}
 
 
 @api.post("/copilot/query")
 def copilot(data: Query, ctx=account):
-    items = [detail(ctx[0], ctx[1]["owner"], rid) for rid in data.ids]
+    db, c = ctx
     question = data.question.lower()
-    if not any(
-        word in question
-        for word in (
-            "risk",
-            "compare",
-            "why",
-            "explain",
-            "checked",
-            "evidence",
-            "safe",
-            "next step",
-            "signal",
-            "coverage",
-        )
+    ids = list(dict.fromkeys(data.ids))
+    total = None
+    if not ids:
+        if data.external:
+            raise HTTPException(403, "External mode requires selected assessments")
+        if not re.search(
+            r"\b(history|events?|visits?|redirects?|alerts?|scans?|activity|navigation)\b",
+            question,
+        ):
+            return dict(
+                answer=assistant.UNSUPPORTED
+                + " Select a record or ask about recent activity.",
+                citations=[],
+                mode="local",
+            )
+        ids, total = assistant.history(db, c["owner"], question)
+    items = [detail(db, c["owner"], rid) for rid in ids]
+    if data.external and (not data.consent or not assistant.configured()):
+        raise HTTPException(403, "External processing unavailable or missing consent")
+    if total is None and not re.search(
+        r"\b(risk|riskier|compare|why|explain|checked|checks|evidence|safe|safer|next steps?|signals?|coverage|dns|tls|certificate|rdap|reputation|redirects?|alerts?|score|phishing)\b",
+        question,
     ):
-        return dict(
-            answer="I can only explain risk, checks and next steps for selected records.",
-            citations=[],
-        )
-    lines = []
-    for i, item in enumerate(items, 1):
-        reasons = (
-            ", ".join(r["text"] + f" (+{r['points']})" for r in item["reasons"])
-            or "No local flags"
-        )
-        checks = ", ".join(
-            f"{s} {item['facts'].get(s, {}).get('status', 'not requested')}"
-            for s in ("dns", "tls", "rdap", "reputation")
-        )
-        lines.append(
-            f"[{i}] {item['target']} · {item['score']}/100. {reasons}. Coverage {item['coverage']}. {checks}."
-        )
-    lines.append(
-        "Page contents were not checked. No score proves safety. Verify the domain independently before sharing information."
-    )
-    return dict(answer="\n".join(lines), citations=data.ids)
+        return dict(answer=assistant.UNSUPPORTED, citations=[], mode="local")
+    db.commit()
+    return assistant.answer(items, question, total, data.external)
 
 
 @api.websocket("/stream")

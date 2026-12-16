@@ -269,9 +269,33 @@ function App() {
     [stamp, setStamp] = useState(""),
     [rev, refresh] = useState(0),
     [code, setCode] = useState(""),
-    [result, setAnswer] = useState<{ answer: string; citations: string[] }>(),
+    [result, setAnswer] = useState<{
+      answer: string;
+      citations: string[];
+      mode: string;
+    }>(),
     [ids, setIds] = useState<string[]>([]),
     [sources, setSources] = useState<string[]>([]);
+  const [question, setQuestion] = useState("");
+  const [available, setAvailable] = useState(false);
+  const [consent, setConsent] = useState(false);
+  useEffect(() => {
+    if (page === 5)
+      api("copilot/options")
+        .then((v) => setAvailable(v.external))
+        .catch(() => setAvailable(false));
+  }, [page]);
+  useEffect(() => {
+    setQuestion(
+      ids.length === 2
+        ? "Compare risk and coverage"
+        : ids.length
+          ? "Explain the risk and next steps"
+          : "Show recent activity",
+    );
+    setConsent(false);
+    setAnswer(undefined);
+  }, [ids, page]);
   const dialog = useRef<HTMLDialogElement>(null);
   function go(index: number) {
     location.hash = pages[index];
@@ -691,53 +715,55 @@ function App() {
                   )}
                   {page === 5 ? (
                     <>
+                      <h2>
+                        {ids.length ? "Selected evidence" : "My activity"}
+                      </h2>
                       <p>
-                        Select up to two assessments. Local Copilot explains
-                        risk, coverage and next steps.
+                        {ids.length
+                          ? "Compare up to two records or ask about the checks behind a score."
+                          : "Ask about retained history or select assessments below. The domain filter only narrows the selection list."}
                       </p>
-                      {ids.length > 0 && (
-                        <button
-                          disabled={busy}
-                          onClick={() => {
-                            setIds([]);
-                            setAnswer(undefined);
-                          }}
-                        >
-                          Clear selection ({ids.length})
-                        </button>
-                      )}
-                      {rows.map((r) => (
-                        <label key={r.id}>
-                          <input
-                            type="checkbox"
-                            disabled={
-                              busy || (!ids.includes(r.id) && ids.length >= 2)
-                            }
-                            checked={ids.includes(r.id)}
-                            onChange={() => {
-                              setIds(
-                                ids.includes(r.id)
-                                  ? ids.filter((id) => id !== r.id)
-                                  : [...ids, r.id],
-                              );
+                      <div className="prompts">
+                        {(ids.length
+                          ? [
+                              "Explain the risk",
+                              "What did TLS and reputation show?",
+                              "What are my next steps?",
+                            ]
+                          : [
+                              "Show recent activity",
+                              "Show alerts today",
+                              "List redirects in the last 7 days",
+                              "Show highest scoring scans",
+                            ]
+                        ).map((prompt) => (
+                          <button
+                            key={prompt}
+                            disabled={busy}
+                            onClick={() => {
+                              setQuestion(prompt);
+                              setConsent(false);
                               setAnswer(undefined);
                             }}
-                          />
-                          {r.target} · {new Date(r.observed).toLocaleString()}
-                        </label>
-                      ))}
-                      {!rows.length && <p>No matching assessments.</p>}
+                          >
+                            {prompt}
+                          </button>
+                        ))}
+                      </div>
                       <form
                         onSubmit={(e) => {
                           e.preventDefault();
-                          const question = new FormData(e.currentTarget).get(
-                            "question",
-                          );
+                          const external =
+                            available && ids.length > 0 && consent;
+                          setConsent(false);
+                          setAnswer(undefined);
                           run(async () =>
                             setAnswer(
                               await api("copilot/query", "POST", {
                                 ids,
                                 question,
+                                external,
+                                consent: external,
                               }),
                             ),
                           );
@@ -748,20 +774,40 @@ function App() {
                           name="question"
                           maxLength={500}
                           disabled={busy}
-                          onChange={() => setAnswer(undefined)}
-                          defaultValue="Explain the risk and compare evidence"
+                          onChange={(e) => {
+                            setQuestion(e.target.value);
+                            setAnswer(undefined);
+                            setConsent(false);
+                          }}
+                          value={question}
                           required
                         />
+                        {available && ids.length > 0 && (
+                          <label>
+                            <input
+                              type="checkbox"
+                              checked={consent}
+                              disabled={busy}
+                              onChange={(e) => setConsent(e.target.checked)}
+                            />
+                            For this question only, send selected scores, signal
+                            codes and check statuses to OpenAI to prioritize
+                            advice. API fees may apply.
+                          </label>
+                        )}
                         <button
                           className="primary"
-                          disabled={!ids.length || busy}
+                          disabled={busy || !question.trim()}
                         >
                           Ask Copilot
                         </button>
                       </form>
                       {result && (
                         <>
-                          <p className="answer">{result.answer}</p>
+                          <small>Answer mode · {result.mode}</small>
+                          <p role="status" className="answer">
+                            {result.answer}
+                          </p>
                           {result.citations.map((id, i) => (
                             <button
                               key={id}
@@ -776,6 +822,42 @@ function App() {
                           ))}
                         </>
                       )}
+                      <h3>Choose assessments</h3>{" "}
+                      {ids.length > 0 && (
+                        <button
+                          disabled={busy}
+                          onClick={() => {
+                            setIds([]);
+                            setAnswer(undefined);
+                          }}
+                        >
+                          Clear selection ({ids.length})
+                        </button>
+                      )}
+                      <div className="choices">
+                        {" "}
+                        {rows.map((r) => (
+                          <label key={r.id}>
+                            <input
+                              type="checkbox"
+                              disabled={
+                                busy || (!ids.includes(r.id) && ids.length >= 2)
+                              }
+                              checked={ids.includes(r.id)}
+                              onChange={() => {
+                                setIds(
+                                  ids.includes(r.id)
+                                    ? ids.filter((id) => id !== r.id)
+                                    : [...ids, r.id],
+                                );
+                                setAnswer(undefined);
+                              }}
+                            />
+                            {r.target} · {new Date(r.observed).toLocaleString()}
+                          </label>
+                        ))}
+                        {!rows.length && <p>No matching assessments.</p>}
+                      </div>{" "}
                     </>
                   ) : (
                     list(rows)
