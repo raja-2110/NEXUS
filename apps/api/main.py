@@ -6,6 +6,7 @@ import json
 import os
 import secrets
 import sqlite3
+from . import storage
 import time
 from collections import defaultdict, deque
 from contextlib import contextmanager, asynccontextmanager
@@ -36,10 +37,15 @@ from .intelligence import analyze, utc, check, severity, POLICY
 HERE = Path(__file__).parent
 DB = Path(os.getenv("NEXUS_DB", ".local/nexus.db"))
 DAY = 86400
+DUMMY_HASH = bcrypt.hashpw(secrets.token_bytes(32), bcrypt.gensalt())
 
 
 @contextmanager
 def database(read=False):
+    if storage.POSTGRES:
+        with storage.postgres(read) as pg:
+            yield pg
+        return
     db = sqlite3.connect(DB, timeout=5, check_same_thread=False)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys=ON")
@@ -52,6 +58,8 @@ def database(read=False):
 
 
 def init():
+    if storage.POSTGRES:
+        return storage.initialize()
     DB.parent.mkdir(exist_ok=True, parents=True)
     with database() as db:
         if db.execute("PRAGMA user_version").fetchone()[0] > 1:
@@ -63,7 +71,7 @@ def cleanup(db):
     now = time.time()
     db.execute("DELETE FROM credentials WHERE expires<=?", (now,))
     db.execute(
-        "DELETE FROM stream WHERE created < ? - 86400*min(7,(SELECT days FROM users WHERE id=stream.owner))",
+        "DELETE FROM stream WHERE created < ? - 86400*(SELECT CASE WHEN days<7 THEN days ELSE 7 END FROM users WHERE id=stream.owner)",
         (now,),
     )
     db.execute(
@@ -229,6 +237,19 @@ def finish(row, facts):
 
 
 async def work():
+    if not storage.POSTGRES:
+        return await process_jobs()
+    import psycopg
+
+    while True:
+        try:
+            await process_jobs()
+        except psycopg.OperationalError:
+            # Pending rows remain durable across temporary database outages.
+            await asyncio.sleep(3)
+
+
+async def process_jobs():
     tick = 0
     while True:
         clean = time.monotonic() >= tick
@@ -256,8 +277,18 @@ async def work():
 @asynccontextmanager
 async def lifespan(app):
     init()
+    app.state.limiter = None
+    if os.getenv("NEXUS_REDIS_URL"):
+        from redis.asyncio import Redis
+
+        app.state.limiter = Redis.from_url(
+            os.environ["NEXUS_REDIS_URL"], socket_timeout=2, socket_connect_timeout=2
+        )
+        await app.state.limiter.ping()
     app.state.worker = asyncio.create_task(work())
     yield
+    if app.state.limiter is not None:
+        await app.state.limiter.aclose()
     app.state.worker.cancel()
     await asyncio.gather(app.state.worker, return_exceptions=True)
 
@@ -285,13 +316,34 @@ async def security(request: Request, call_next):
             if "/auth/" in request.url.path or request.url.path.endswith("/pair")
             else "api"
         )
-        bucket = limits[key]
-        while bucket and bucket[0] < start - 60:
-            bucket.popleft()
-        if len(bucket) >= (30 if key == "auth" else 600):
+        limit = 30 if key == "auth" else 600
+        if app.state.limiter is not None:
+            from redis.exceptions import RedisError
+
+            try:
+                async with app.state.limiter.pipeline() as pipe:
+                    name = "nexus:limit:" + key
+                    now = time.time()
+                    pipe.zremrangebyscore(name, "-inf", now - 60)
+                    pipe.zadd(name, {str(uuid4()): now})
+                    pipe.zcard(name)
+                    pipe.zremrangebyrank(name, limit, -1)
+                    pipe.expire(name, 61)
+                    exceeded = (await pipe.execute())[2] > limit
+            except RedisError:
+                return JSONResponse({"detail": "Service unavailable"}, 503)
+        else:
+            bucket = limits[key]
+            while bucket and bucket[0] < start - 60:
+                bucket.popleft()
+            exceeded = len(bucket) >= limit
+            if not exceeded:
+                bucket.append(start)
+        if exceeded:
             return JSONResponse({"detail": "Slow down and retry shortly"}, 429)
-        bucket.append(start)
     response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     response.headers["X-Request-ID"] = str(uuid4())
     response.headers["Cache-Control"] = "no-store"
     response.headers["Referrer-Policy"] = "no-referrer"
@@ -310,6 +362,8 @@ async def invalid(request, exc):
 
 @api.get("/health")
 def health():
+    with database(read=True) as db:
+        db.execute("SELECT 1 FROM users LIMIT 1")
     return {"status": "ok"}
 
 
@@ -364,16 +418,16 @@ def login(request: Request, data: Login):
     if request.url.path.endswith("register"):
         hashed = bcrypt.hashpw(password, bcrypt.gensalt())
         with database() as db:
-            try:
-                user = db.execute(
-                    "INSERT INTO users(email,password) VALUES(?,?)", (email, hashed)
-                ).lastrowid
-            except sqlite3.IntegrityError:
+            row = db.execute(
+                "INSERT INTO users(email,password) VALUES(?,?) ON CONFLICT(email) DO NOTHING RETURNING id",
+                (email, hashed),
+            ).fetchone()
+            if not row:
                 raise HTTPException(409, "Account already exists")
-            return {"token": issue(db, user, "session", 3600)}
+            return {"token": issue(db, row["id"], "session", 3600)}
     with database() as db:
         row = db.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
-    if not row or not bcrypt.checkpw(password, row["password"]):
+    if not bcrypt.checkpw(password, row["password"] if row else DUMMY_HASH) or not row:
         raise HTTPException(401, "Invalid email or password")
     with database() as db:
         # Password verification intentionally runs outside the SQLite write lock.
@@ -441,7 +495,9 @@ def unlink(device_id: str, ctx=either):
 @api.patch("/devices/self")
 def consent(enabled: bool, ctx=device):
     db, c = ctx
-    db.execute("UPDATE credentials SET monitoring=? WHERE id=?", (enabled, c["id"]))
+    db.execute(
+        "UPDATE credentials SET monitoring=? WHERE id=?", (int(enabled), c["id"])
+    )
     return {"enabled": enabled}
 
 
@@ -552,10 +608,11 @@ def history(request: Request, before: int = 2**63 - 1, q: str = "", ctx=account)
     where = {
         "events": "kind!='scan'",
         "alerts": "alert IS NOT NULL",
-        "assessments": "1",
+        "assessments": "TRUE",
     }[key]
+    search = "strpos(target,lower(?))" if storage.POSTGRES else "instr(target,lower(?))"
     rows = db.execute(
-        f"SELECT * FROM records WHERE owner=? AND seq<? AND instr(target,lower(?)) AND {where} ORDER BY seq DESC LIMIT 50",
+        f"SELECT * FROM records WHERE owner=? AND seq<? AND {search}>0 AND {where} ORDER BY seq DESC LIMIT 50",
         (c["owner"], min(max(0, before), 2**63 - 1), q),
     )
     return [present(r) for r in rows]
@@ -581,9 +638,14 @@ def overview(ctx=account):
         "SELECT count(*) total,count(CASE WHEN kind!='scan' THEN 1 END) events,count(CASE WHEN alert='unread' THEN 1 END) alerts,count(CASE WHEN score>=50 THEN 1 END) high FROM records WHERE owner=?",
         (user,),
     ).fetchone()
+    day = (
+        "to_char(to_timestamp(received) AT TIME ZONE 'UTC','YYYY-MM-DD')"
+        if storage.POSTGRES
+        else "date(received,'unixepoch')"
+    )
     trend = db.execute(
-        "SELECT date(received,'unixepoch') day,count(*) total,sum(score>=50) high FROM records WHERE owner=? AND received>=unixepoch('now','start of day','-6 days') GROUP BY day ORDER BY day",
-        (user,),
+        f"SELECT {day} AS day,count(*) total,sum(CASE WHEN score>=50 THEN 1 ELSE 0 END) high FROM records WHERE owner=? AND received>=? GROUP BY 1 ORDER BY 1",
+        (user, (int(time.time()) // DAY - 6) * DAY),
     ).fetchall()
     return {
         **dict(rows),
@@ -617,7 +679,7 @@ def preferences(data: Preferences, ctx=account):
     user = c["owner"]
     db.execute(
         "UPDATE users SET days=?,muted=?,network=? WHERE id=?",
-        (data.days, data.muted, data.network, user),
+        (data.days, int(data.muted), int(data.network), user),
     )
     if not data.network:
         db.execute(

@@ -53,6 +53,7 @@ jobs:
       - run: node apps/extension/browser.cjs --dashboard
         env:
           SHOTS: ${{ runner.temp }}/screenshots
+      - run: node apps/extension/browser.cjs --check-defaults
       - run: node apps/extension/browser.cjs --fixture-permissions
       - uses: actions/upload-artifact@v4
         with:
@@ -77,3 +78,22 @@ jobs:
           name: NEXUS-RC-${{ matrix.os }}
           path: dist/NEXUS-*.zip*
           if-no-files-found: error
+  stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Exercise isolated PostgreSQL, Redis and local TLS deployment
+        run: |
+          export NEXUS_PG_PASSWORD=$(openssl rand -hex 32)
+          trap 'docker compose down -v' EXIT
+          python -m pip install -r requirements.txt
+          docker compose up --build --wait --wait-timeout 120
+          docker compose exec -T api python -m pytest -q -p no:cacheprovider apps/api
+          docker compose exec -T proxy cat /data/caddy/pki/authorities/local/root.crt > "$RUNNER_TEMP/root.crt"
+          python -m scripts.check_stack "$RUNNER_TEMP/root.crt"
+          test "$(docker compose exec -T redis redis-cli zcard nexus:limit:api)" -gt 0
+          bash scripts/backup.sh "$RUNNER_TEMP/snapshot.dump"

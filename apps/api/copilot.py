@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import time
 import httpx
 
 SOURCES = ("dns", "tls", "rdap", "reputation")
@@ -36,16 +37,20 @@ def history(db, owner, question):
         where += " AND kind='scan'"
     if re.search(r"\b(high[ -]risk|risky)\b", question):
         where += " AND score>=50"
+    args = [owner]
+    now = time.time()
     if "today" in question:
-        where += " AND received>=unixepoch('now','start of day')"
+        args.append(int(now) // 86400 * 86400)
     elif "24 hours" in question:
-        where += " AND received>=unixepoch('now','-24 hours')"
+        args.append(now - 86400)
     elif "7 days" in question:
-        where += " AND received>=unixepoch('now','-7 days')"
+        args.append(now - 7 * 86400)
+    if len(args) > 1:
+        where += " AND received>=?"
     order = "score DESC,seq DESC" if "highest" in question else "seq DESC"
     rows = db.execute(
         f"SELECT id,count(*) OVER() AS total FROM records WHERE {where} ORDER BY {order} LIMIT 3",
-        (owner,),
+        tuple(args),
     ).fetchall()
     return [r["id"] for r in rows], rows[0]["total"] if rows else 0
 
@@ -109,7 +114,9 @@ def answer(items, question, total=None, external=False):
             if "7 days" in question
             else "in retained history"
         )
-        lines.append(f"{total} matching {'record' if total == 1 else 'records'} {window}. Showing {len(items)}.")
+        lines.append(
+            f"{total} matching {'record' if total == 1 else 'records'} {window}. Showing {len(items)}."
+        )
     elif len(items) == 2:
         delta = items[0]["score"] - items[1]["score"]
         lines.append(

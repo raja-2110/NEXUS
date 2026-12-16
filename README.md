@@ -6,6 +6,10 @@ A local browser security companion. Inspect a URL, review the evidence behind a 
 
 ![Dashboard showing controlled test activity](docs/overview.png)
 
+## Optional Docker deployment
+
+See the [Compose guide](docs/compose.md) for PostgreSQL, Redis, loopback HTTPS and backup verification. This mode starts with a separate database.
+
 ## Run on Windows
 
 Install Git, Python 3.12 with the Windows launcher, Node 24 LTS and Chrome 120+.

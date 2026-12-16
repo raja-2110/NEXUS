@@ -9,9 +9,23 @@ from .intelligence import analyze
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     monkeypatch.setattr(main, "DB", tmp_path / "test.db")
+    monkeypatch.delenv("NEXUS_REDIS_URL", raising=False)
+    if main.storage.POSTGRES:
+        import psycopg
+
+        schema = "test_" + uuid4().hex
+        with psycopg.connect() as conn:
+            conn.execute(f"CREATE SCHEMA {schema}")
+        monkeypatch.setenv("NEXUS_TEST_SCHEMA", schema)
     main.limits.clear()
-    with TestClient(main.app, base_url="http://testserver/api/v1") as client:
-        yield client
+    try:
+        with TestClient(main.app, base_url="http://testserver/api/v1") as client:
+            yield client
+    finally:
+        if main.storage.POSTGRES:
+            with psycopg.connect() as conn:
+                conn.execute("SELECT pg_advisory_xact_lock(781654)")
+                conn.execute(f"DROP SCHEMA {schema} CASCADE")
 
 
 def register(client, name):
@@ -381,7 +395,9 @@ def test_ai_consent_and_output_boundary(client, monkeypatch):
                 pass
 
             def iter_raw(self):
-                yield json.dumps({"choices": [{"message": {"content": reply}}]}).encode()
+                yield json.dumps(
+                    {"choices": [{"message": {"content": reply}}]}
+                ).encode()
 
         yield Response()
 
@@ -416,3 +432,19 @@ def test_ai_consent_and_output_boundary(client, monkeypatch):
     result = ask(user, True, [rid]).json()
     assert result["mode"] == "AI prioritized"
     assert copilot.ADVICE[reply] in result["answer"]
+
+
+def test_headers_rotation_and_duplicate_account(client):
+    user = register(client, "security")
+    response = client.get("preferences", headers=user)
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert (
+        client.post(
+            "auth/register",
+            json={"email": "security@example.org", "password": "fixture password"},
+        ).status_code
+        == 409
+    )
+    assert client.post("auth/logout", headers=user).is_success
+    assert client.get("preferences", headers=user).status_code == 401

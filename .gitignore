@@ -18,3 +18,6 @@ backend/wheelhouse/*.whl
 
 .local/
 *.db-*
+
+/nexus-root.crt
+*.dump

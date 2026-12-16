@@ -97,6 +97,28 @@ async function main() {
     ? null
     : context.serviceWorkers()[0] ||
       (await context.waitForEvent("serviceworker", { timeout: 9000 }));
+  if (process.argv.includes("--check-defaults")) {
+    const defaults = await sw.evaluate(async () => {
+      const { permissions, origins } = await chrome.permissions.getAll();
+      const { enabled, token, queue } = await chrome.storage.local.get(null);
+      return {
+        permissions,
+        origins,
+        active: Boolean(enabled || token || queue?.length),
+      };
+    });
+    assert(!defaults.permissions.includes("webRequest"));
+    assert(
+      !defaults.origins.some(
+        (origin) => origin.includes("://*/") || origin === "<all_urls>",
+      ),
+    );
+    assert.equal(defaults.active, false);
+    console.log(
+      "Unmodified extension starts unpaired without broad permissions",
+    );
+    return;
+  }
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
   page.on("pageerror", (e) => console.log("page error", e));

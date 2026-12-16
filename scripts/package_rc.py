@@ -31,6 +31,11 @@ def package():
         "README.md",
         "LICENSE",
         "requirements.txt",
+        "requirements-server.txt",
+        "compose.yaml",
+        "Dockerfile",
+        ".dockerignore",
+        "Caddyfile",
         ".gitignore",
     )
     dashboard = Path("apps/dashboard/dist")

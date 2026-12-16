@@ -1,0 +1,9 @@
+**
+!requirements*.txt
+!apps/api/*.py
+!apps/api/*.sql
+!apps/dashboard/*.json
+!apps/dashboard/index.html
+!apps/dashboard/src/**
+!apps/shared/*.ts
+!ml/results.json
