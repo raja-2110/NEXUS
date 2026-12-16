@@ -37,3 +37,7 @@ echo "https://example.org" | .venv/bin/python -m ml.predict
 ```
 
 The flag applies the research threshold and has no effect on the scanner, monitoring, alerts or network requests. Model scores are uncalibrated.
+
+### Host-only ablation
+
+The research workflow also retrains a shallow forest using only host length, dot count, IP, lookalike and internationalized-name indicators. This checks dependence on link formatting without changing the validation rule. The previously examined external set is a regression check. A new untouched dataset is required before promotion. No candidate is enabled automatically.

@@ -14,6 +14,7 @@ import numpy as np
 import sklearn
 from sklearn import metrics
 from sklearn.ensemble import RandomForestClassifier
+from sklearn.compose import ColumnTransformer
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
@@ -148,6 +149,15 @@ def evaluate(rows, independent=None, export=False):
                 n_estimators=100, max_depth=18, random_state=21, n_jobs=2
             ),
         ),
+        (
+            "host_only",
+            make_pipeline(
+                ColumnTransformer([("host", "passthrough", [1, 2, 9, 11, 12])]),
+                RandomForestClassifier(
+                    n_estimators=64, max_depth=10, random_state=21, n_jobs=2
+                ),
+            ),
+        ),
     ]:
         model.fit(x[train], y[train])
         p = model.predict_proba(x[val])[:, 1]
@@ -193,7 +203,7 @@ def evaluate(rows, independent=None, export=False):
                 )
                 >= 0.9
             )
-            for name in ["logistic", "forest"]
+            for name in ["logistic", "forest", "host_only"]
         }
     return report
 
