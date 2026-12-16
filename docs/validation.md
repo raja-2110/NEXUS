@@ -33,3 +33,5 @@ The observed single-run time from starting navigation to the first event appeari
 In shared Chromium, the private scanner rejected an incomplete address. It returned zero observed points for an HTTPS example and 30 points for an HTTP loopback address. The rendered result excluded the path and query. The browser test also switches the context offline, asserts no outgoing request during the check, then returns online for the authenticated workspace tests. Unsupported Copilot questions must not show unrelated evidence citations.
 
 The worker tests simulate network loss while disabling or unlinking, reload the worker with its saved state and check that it sends only the pending preference or unlink request. These are controlled storage and transport tests. Native Chrome permission dialogs remain a manual check.
+
+![Private check running on the shared desktop with a local example](private-check.jpg)
