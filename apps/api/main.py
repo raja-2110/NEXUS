@@ -23,6 +23,7 @@ from fastapi import (
     WebSocketDisconnect,
     Request,
 )
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -38,6 +39,7 @@ DAY = 86400
 def database(read=False):
     db = sqlite3.connect(DB, timeout=5, check_same_thread=False)
     db.row_factory = sqlite3.Row
+    db.execute("PRAGMA foreign_keys=ON")
     try:
         with db:
             db.execute("BEGIN" if read else "BEGIN IMMEDIATE")
@@ -49,13 +51,18 @@ def database(read=False):
 def init():
     DB.parent.mkdir(exist_ok=True, parents=True)
     with database() as db:
+        if db.execute("PRAGMA user_version").fetchone()[0] > 1:
+            raise RuntimeError("Database requires a newer NEXUS build")
         db.executescript((HERE / "schema.sql").read_text())
 
 
 def cleanup(db):
     now = time.time()
     db.execute("DELETE FROM credentials WHERE expires<=?", (now,))
-    db.execute("DELETE FROM stream WHERE created<?", (now - 7 * DAY,))
+    db.execute(
+        "DELETE FROM stream WHERE created < ? - 86400*min(7,(SELECT days FROM users WHERE id=stream.owner))",
+        (now,),
+    )
     db.execute(
         "DELETE FROM records WHERE received < ? - 86400*(SELECT days FROM users WHERE id=records.owner)",
         (now,),
@@ -130,6 +137,11 @@ def present(row):
     item["reasons"] = json.loads(item["reasons"])
     facts = item["facts"] = json.loads(item["facts"])
     for fact in facts.values():
+        if fact.get("observed") and fact.get("ttl"):
+            fact["expires_at"] = datetime.fromtimestamp(
+                datetime.fromisoformat(fact["observed"]).timestamp() + fact["ttl"],
+                timezone.utc,
+            ).isoformat()
         if (
             fact.get("ttl")
             and datetime.fromisoformat(fact["observed"]).timestamp() + fact["ttl"]
@@ -167,6 +179,26 @@ def pending(clean):
         ).fetchone()
 
 
+def reusable(row):
+    """Derive a per-account cache from retained evidence. Never extend source expiry."""
+    hits = {}
+    with database(read=True) as db:
+        recent = db.execute(
+            """SELECT facts FROM records WHERE owner=? AND target=? AND seq<? AND received>? AND facts!='{}' ORDER BY seq DESC LIMIT 20""",
+            (row["owner"], row["target"], row["seq"], time.time() - 3600),
+        )
+        for prior in recent:
+            for name, fact in json.loads(prior["facts"]).items():
+                if name in hits or fact["status"] != "success" or not fact.get("ttl"):
+                    continue
+                if (
+                    datetime.fromisoformat(fact["observed"]).timestamp() + fact["ttl"]
+                    > time.time()
+                ):
+                    hits[name] = {**fact, "cached": True}
+    return hits
+
+
 def finish(row, facts):
     with database() as db:
         if not db.execute(
@@ -201,10 +233,13 @@ async def work():
         sources = [
             s for s, f in json.loads(row["facts"]).items() if f["status"] == "pending"
         ]
-        facts = dict(
+        hits = await asyncio.to_thread(reusable, row)
+        missing = [source for source in sources if source not in hits]
+        facts = {s: hits[s] for s in sources if s in hits}
+        facts.update(
             zip(
-                sources,
-                await asyncio.gather(*(check(row["target"], s) for s in sources)),
+                missing,
+                await asyncio.gather(*(check(row["target"], s) for s in missing)),
             )
         )
         await asyncio.to_thread(finish, row, facts)
@@ -260,9 +295,6 @@ async def security(request: Request, call_next):
     return response
 
 
-from fastapi.exceptions import RequestValidationError
-
-
 @app.exception_handler(RequestValidationError)
 async def invalid(request, exc):
     return JSONResponse({"detail": "Check your input and try again"}, 422)
@@ -299,6 +331,8 @@ def identity(db, token, kinds):
 def authorized(*kinds):
     def auth(authorization: str = Header("")):
         with database() as db:
+            if not authorization.startswith("Bearer "):
+                raise HTTPException(401, "Bearer token required")
             yield db, identity(db, authorization.removeprefix("Bearer "), kinds)
 
     return Depends(auth)

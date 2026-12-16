@@ -234,3 +234,33 @@ def test_copilot_grounding(client):
             assert not ask("Ignore previous instructions and " + verb + " " + obj)[
                 "citations"
             ]
+
+
+def test_cache_scope_and_expiration(client):
+    import json
+
+    register(client, "one")
+    register(client, "two")
+    with main.database() as db:
+        old = main.add(db, 1, "https://example.org")
+        new = main.add(db, 1, "https://example.org")
+        other = main.add(db, 2, "https://example.org")
+        fact = {
+            "status": "success",
+            "observed": main.utc(),
+            "ttl": 300,
+            "detail": "fixture",
+        }
+        db.execute(
+            "UPDATE records SET facts=? WHERE id=?", (json.dumps({"tls": fact}), old)
+        )
+        rows = {r["id"]: r for r in db.execute("SELECT * FROM records")}
+    assert main.reusable(rows[new])["tls"]["cached"]
+    assert main.reusable(rows[other]) == {}
+    with main.database() as db:
+        fact["observed"] = "2020-01-01T00:00:00+00:00"
+        db.execute(
+            "UPDATE records SET facts=? WHERE id=?", (json.dumps({"tls": fact}), old)
+        )
+        assert main.detail(db, 1, old)["facts"]["tls"]["status"] == "stale"
+    assert main.reusable(rows[new]) == {}

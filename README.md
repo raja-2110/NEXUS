@@ -51,3 +51,7 @@ The API serves the production assets and the versioned API on the same origin. R
 - Stop the service before backing up the entire .local directory, including any WAL files. Restore only to a stopped instance. Restoring can reintroduce deleted data and credentials. Protect backups and expire them under your retention policy.
 
 See [verification and release boundaries](docs/validation.md) for tests and known limits.
+
+## Research and validation
+
+The [offline evaluator](ml/README.md) compares deterministic scoring, logistic regression and a random forest on a hash-checked archive. It is isolated from the running app. Reproduce the 100-request local scan benchmark with `python -m scripts.benchmark` in the project environment. GitHub Actions builds both clients on Windows and Ubuntu and uploads the unpacked extension as a workflow artifact.

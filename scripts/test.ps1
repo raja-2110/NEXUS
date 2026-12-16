@@ -14,6 +14,6 @@ if ($Browser) {
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
     node apps/extension/browser.cjs --dashboard
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
-    node apps/extension/browser.cjs
+    node apps/extension/browser.cjs --fixture-permissions
     exit $LASTEXITCODE
 }

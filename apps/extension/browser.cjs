@@ -213,6 +213,26 @@ async function main() {
     if (name === "Overview") await shot("mobile");
     await page.setViewportSize({ width: 1330, height: 840 });
   }
+  await button(page, "Alerts");
+  await page.locator(".entry").first().click();
+  await button(page, "Mark read");
+  await page.locator(".entry").getByText("read", { exact: true }).waitFor();
+  await button(page, "History");
+  const download = page.waitForEvent("download");
+  await button(page, "Export");
+  const file = await download;
+  const data = fs.readFileSync(await file.path(), "utf8");
+  assert.equal(JSON.parse(data).length, 3);
+  for (const privateField of [
+    "hidden=true",
+    "secret=true",
+    "private=123",
+    "name@",
+  ])
+    assert(!data.includes(privateField));
+  await button(page, "Live monitor");
+  await button(page, "Pause");
+  await button(page, "Resume");
   if (ui) await invoke("devices/self?enabled=false", token, undefined, "PATCH");
   else {
     await button(popup, "Disable monitoring");

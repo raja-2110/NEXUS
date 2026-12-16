@@ -43,6 +43,7 @@ async function render(check = true) {
   if (state.token && check) {
     try {
       const { days } = await request("devices/self");
+      el("toggle").hidden = false;
       text(
         "privacy",
         "Optional monitoring observes normal HTTP(S) navigation and redirects across sites. Only origins, times and event IDs are sent locally. History lasts " +

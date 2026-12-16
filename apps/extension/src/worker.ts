@@ -13,6 +13,14 @@ function serialized(fn: () => Promise<void>) {
   chain = task.catch(() => {});
   return task;
 }
+async function releaseAccess() {
+  const optional = chrome.runtime.getManifest().optional_permissions || [];
+  if (
+    optional.includes("webRequest") &&
+    (await chrome.permissions.contains(access))
+  )
+    await chrome.permissions.remove(access);
+}
 async function stop() {
   await local.set({ enabled: false, queue: [], retry: 0, next: 0 });
   await chrome.action.setBadgeText({ text: "" });
@@ -107,13 +115,16 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
       listen();
       await sync();
     } else if (msg === "disable") {
-      await stop();
-      await chrome.permissions.remove(access);
+      try {
+        await stop();
+      } finally {
+        await releaseAccess();
+      }
     } else if (msg === "unlink") {
       await stop();
       await request("devices/self", "DELETE");
       await local.clear();
-      await chrome.permissions.remove(access);
+      await releaseAccess();
     } else await sync();
   })
     .then(() => reply({ ok: true }))
