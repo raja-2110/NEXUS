@@ -47,7 +47,21 @@ def read(path):
             yield from csv.DictReader(io.TextIOWrapper(member, encoding="utf-8-sig"))
 
 
-def prepare(rows):
+EXTERNAL_SHA256 = "a45012250981654326e34547e7affe02c563776f924ff8e15de938334a793cef"
+
+
+def external(path):
+    if hashlib.sha256(path.read_bytes()).hexdigest() != EXTERNAL_SHA256:
+        raise ValueError("Unexpected external dataset digest")
+    with path.open(encoding="utf-8-sig", newline="") as handle:
+        for row in csv.DictReader(handle):
+            yield {
+                "URL": row["url"],
+                "label": {"legitimate": "1", "phishing": "0"}[row["status"]],
+            }
+
+
+def prepare(rows, groups=None, exclude=None):
     records = {}
     excluded = 0
     for row in rows:
@@ -59,6 +73,11 @@ def prepare(rows):
             continue
         host = urlsplit(target).hostname
         group = suffix(host).top_domain_under_public_suffix or host
+        if exclude is not None and group in exclude:
+            excluded += 1
+            continue
+        if groups is not None:
+            groups.add(group)
         parts = urlsplit(url)
         key = (target, parts.path or "/", parts.query)
         label = {"0": 1, "1": 0}[row["label"]]
@@ -116,8 +135,9 @@ def score(y, p, threshold):
     )
 
 
-def evaluate(rows):
-    x, y, rules, b, excluded = prepare(rows)
+def evaluate(rows, independent=None, export=False):
+    groups = set()
+    x, y, rules, b, excluded = prepare(rows, groups)
     train, val, test = b < 70, (b >= 70) & (b < 85), b >= 85
     if any(len(set(y[m])) < 2 for m in (train, val, test)):
         raise ValueError("Both labels required in each split")
@@ -128,6 +148,19 @@ def evaluate(rows):
         split_sizes=[int(m.sum()) for m in (train, val, test)],
         rules=score(y[test], rules[test], 0.5),
     )
+    if independent is not None:
+        held = set()
+        ext_x, ext_y, ext_rules, _, dropped = prepare(independent, held, groups)
+        if groups & held or len(set(ext_y)) != 2:
+            raise ValueError("Invalid external split")
+        report["external"] = dict(
+            rows=len(ext_y),
+            excluded=dropped,
+            domains=len(held),
+            overlap=len(groups & held),
+            phishing=int(ext_y.sum()),
+            rules=score(ext_y, ext_rules, 0.5),
+        )
     for name, model in [
         (
             "logistic",
@@ -153,15 +186,36 @@ def evaluate(rows):
             validation_gate=bool(len(valid)),
             batch_ms_per_row=latency,
         )
+        if independent is not None:
+            report["external"][name] = score(
+                ext_y, model.predict_proba(ext_x)[:, 1], threshold
+            )
+        if export and name == "logistic":
+            scaler, clf = model.steps[0][1], model.steps[1][1]
+            artifact = dict(
+                schema=1,
+                features=FEATURES,
+                weights=clf.coef_[0].tolist(),
+                intercept=float(clf.intercept_[0]),
+                mean=scaler.mean_.tolist(),
+                scale=scaler.scale_.tolist(),
+                threshold=float(threshold),
+                version=sklearn.__version__,
+                source=ARCHIVE_SHA256,
+            )
+            Path("logistic.json").write_text(json.dumps(artifact, sort_keys=True))
+            report["artifact_sha256"] = hashlib.sha256(
+                Path("logistic.json").read_bytes()
+            ).hexdigest()
+            print("MODEL " + json.dumps(artifact))
     return report
 
 
 if __name__ == "__main__":
-    print(
-        json.dumps(
-            dict(
-                archive_sha256=ARCHIVE_SHA256, results=evaluate(read(Path(sys.argv[1])))
-            ),
-            indent=2,
-        )
-    )
+    independent = external(Path(sys.argv[2])) if len(sys.argv) > 2 else None
+    report = evaluate(read(Path(sys.argv[1])), independent, export=True)
+    report["archive_sha256"] = ARCHIVE_SHA256
+    if independent is not None:
+        report["external_sha256"] = EXTERNAL_SHA256
+    Path("results.json").write_text(json.dumps(report, indent=2))
+    print("REPORT " + json.dumps(report))

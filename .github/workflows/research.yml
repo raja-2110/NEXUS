@@ -1,0 +1,28 @@
+name: Offline phishing evaluation
+on:
+  workflow_dispatch:
+  push:
+    paths: ['ml/**', '.github/workflows/research.yml']
+permissions:
+  contents: read
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt -r ml/requirements.txt
+      - name: Fetch pinned data as inert files
+        run: |
+          curl --fail --location --retry 2 --max-time 90 https://archive.ics.uci.edu/static/public/967/phiusiil+phishing+url+dataset.zip -o /tmp/uci.zip
+          curl --fail --location --retry 2 --max-time 90 https://raw.githubusercontent.com/frangelbarrera/phishing-detection-rnn-cnn/main/dataset_phishing.csv -o /tmp/external.csv
+      - run: python -m ml.evaluate /tmp/uci.zip /tmp/external.csv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phishing-research
+          path: |
+            results.json
+            logistic.json
