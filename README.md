@@ -39,7 +39,7 @@ The API serves the production assets and the versioned API on the same origin. R
 2. In Chrome, open `chrome://extensions`, enable Developer mode, select **Load unpacked** and choose **apps/extension/dist**. Pin NEXUS.
 3. In **Settings**, generate a one-time pairing code. Paste it in the popup within five minutes. Use **Scan this page** to inspect the active origin or **Summarize page locally** to extract up to three sentences on demand.
 4. Review the collection notice before enabling monitoring. Chrome asks for optional HTTP(S) and webRequest access. Visit a normal test page and check **Live monitor**. Open an event for its origin, browser identifier, time, redirect source and risk factors. Disable monitoring to clear pending events. Unlink a device in Settings to invalidate its token.
-5. In **URL scanner**, optional network sources require both the Settings toggle and an explicit selection for this scan. DNS and TLS disclose the host, while RDAP uses the registrable domain. DNS can run as part of TLS. Already transmitted queries cannot be recalled. No reputation service, external AI or ML model is active.
+5. In **URL scanner**, optional network sources require both the Settings toggle and an explicit selection for this scan. DNS and TLS disclose the host, while RDAP uses the registrable domain. DNS can run as part of TLS. Already transmitted queries cannot be recalled. Reputation uses a local domain list when selected. External AI and ML inference remain disabled.
 6. Select one or two assessments in **Copilot** for a cited explanation. Use **History** to filter or download your records. **Settings** controls retention and alerts. Deleting the account removes its sessions, paired credentials, stream and assessment history. Exported files and manual backups remain under your control.
 
 ## Private and offline checks
@@ -63,3 +63,11 @@ See [verification and release boundaries](docs/validation.md) for tests and know
 ## Research and validation
 
 The [offline evaluator](ml/README.md) compares deterministic scoring, logistic regression and a random forest on a hash-checked archive. It is isolated from the running app. Reproduce the 100-request local scan benchmark with `python -m scripts.benchmark` in the project environment. GitHub Actions builds both clients on Windows and Ubuntu and uploads the unpacked extension as a workflow artifact.
+
+## Domain reputation
+
+Enable optional checks in Settings, then select **Reputation** in URL scanner. NEXUS downloads [HaGeZi TIF Mini](https://github.com/hagezi/dns-blocklists) from a fixed GitHub URL. The list is GPL-3.0 and is not bundled. GitHub receives the download request and client IP. The submitted domain stays local for this check. DNS, TLS and RDAP are independent choices.
+
+The worker compares the hostname and its parent domains down to the registrable domain. A fresh listing adds 70 points under policy local-1+reputation-1 and follows normal alert preferences. A missing listing gives no assurance of safety. The feed can have false positives and coverage gaps. It is cached in memory until eight hours after publication. Refresh happens on demand, with a five-minute retry cooldown. Stale or unavailable feeds cannot generate new matches. Saved scores describe evidence at scan time.
+
+Run `python -m scripts.check_providers` in the project environment for a public example.org diagnostic. It performs DNS, verified TLS and RDAP checks and downloads the public list. It never visits listed URLs. A push with the marker `[provider-check]` runs this diagnostic on Linux CI. Check each source's reported status separately from the test result.

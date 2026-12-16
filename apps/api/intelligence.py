@@ -14,6 +14,7 @@ import dns.resolver
 import httpx
 import idna
 import tldextract
+from .reputation import feed
 
 suffix = tldextract.TLDExtract(cache_dir=None, suffix_list_urls=())
 POLICY = "local-1"
@@ -142,6 +143,8 @@ async def lookup(target, source):
         )
     ):
         return "blocked", "Public domain required", 0
+    if source == "reputation":
+        return await feed.lookup(host, domain)
     if source == "rdap":
         return "success", await registry(domain), 3600
     if source == "tls" and (parts.scheme != "https" or parts.port not in (443, None)):

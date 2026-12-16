@@ -615,9 +615,11 @@ function App() {
                     <>
                       <p>
                         Selected checks disclose the hostname to DNS and the TLS
-                        endpoint or the registered domain to RDAP.
+                        endpoint or the registered domain to RDAP. Reputation
+                        downloads HaGeZi TIF Mini from GitHub and checks the
+                        hostname locally.
                       </p>
-                      {["dns", "tls", "rdap"].map((s) => (
+                      {["dns", "tls", "rdap", "reputation"].map((s) => (
                         <label key={s}>
                           <input
                             type="checkbox"
@@ -877,7 +879,8 @@ function App() {
                         checked={!!prefs.network}
                         onChange={(e) => save({ network: e.target.checked })}
                       />
-                      Allow optional DNS, TLS and RDAP checks per scan
+                      Allow optional DNS, TLS, RDAP and reputation checks per
+                      scan
                     </label>
                     <label>
                       <input
@@ -932,7 +935,7 @@ function App() {
               </strong>
               Coverage {selected.coverage}
             </div>
-            <h3>Local indicators</h3>
+            <h3>Risk factors</h3>
             {selected.reasons.length ? (
               selected.reasons.map((r) => (
                 <div key={r.code} className="line">
@@ -941,9 +944,9 @@ function App() {
                 </div>
               ))
             ) : (
-              <p>No local rule matched.</p>
+              <p>No scored indicators.</p>
             )}
-            {["dns", "tls", "rdap"].map((s) => {
+            {["dns", "tls", "rdap", "reputation"].map((s) => {
               const f = selected.facts[s];
               return (
                 <div className="line" key={s}>
@@ -958,8 +961,8 @@ function App() {
               );
             })}
             <p>
-              Reputation unavailable. This score is a heuristic, not a
-              probability or a guarantee of safety.
+              A missing listing does not rule out threats. This score is a
+              heuristic, not a probability or a guarantee of safety.
             </p>
             {selected.alert && (
               <div className="row">

@@ -28,6 +28,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel, EmailStr, Field, AwareDatetime, ValidationError
+from .reputation import feed
 from .intelligence import analyze, utc, check, severity, POLICY
 
 HERE = Path(__file__).parent
@@ -149,13 +150,14 @@ def present(row):
         ):
             fact["status"] = "stale"
     completed = 1 + sum(
-        f["status"] in ("success", "invalid", "mismatch", "nxdomain")
+        f["status"]
+        in ("success", "invalid", "mismatch", "nxdomain", "match", "no_match")
         for f in facts.values()
     )
     return {
         **item,
         "severity": severity(item["score"]),
-        "policy": POLICY,
+        "policy": "local-1+reputation-1" if "reputation" in facts else POLICY,
         "coverage": f"{completed}/{1 + len(facts)}",
     }
 
@@ -207,6 +209,10 @@ def finish(row, facts):
         ).fetchone():
             return
         reasons = json.loads(row["reasons"])
+        if facts.get("reputation", {}).get("status") == "match":
+            reasons.append(
+                dict(code="listed", text="Domain listed by HaGeZi TIF Mini", points=70)
+            )
         if facts.get("tls", {}).get("status") == "mismatch":
             reasons.append(
                 dict(code="mismatch", text="TLS hostname mismatch", points=15)
@@ -499,8 +505,8 @@ def batch(data: Batch, ctx=device):
 
 class Scan(BaseModel):
     url: str = Field(max_length=4096)
-    sources: list[Literal["dns", "tls", "rdap"]] = Field(
-        default_factory=list, max_length=3
+    sources: list[Literal["dns", "tls", "rdap", "reputation"]] = Field(
+        default_factory=list, max_length=4
     )
 
 
@@ -654,7 +660,7 @@ def diagnostics(ctx=account):
         api_p95_ms=round(sorted(latency)[int(len(latency) * 0.95)], 1)
         if latency
         else None,
-        reputation="Disabled",
+        reputation=feed.status(),
         ml="Disabled",
         external_ai="Disabled",
     )
@@ -696,13 +702,13 @@ def copilot(data: Query, ctx=account):
         )
         checks = ", ".join(
             f"{s} {item['facts'].get(s, {}).get('status', 'not requested')}"
-            for s in ("dns", "tls", "rdap")
+            for s in ("dns", "tls", "rdap", "reputation")
         )
         lines.append(
             f"[{i}] {item['target']} · {item['score']}/100. {reasons}. Coverage {item['coverage']}. {checks}."
         )
     lines.append(
-        "Reputation and page contents were not checked. No score proves safety. Verify the domain independently before sharing information."
+        "Page contents were not checked. No score proves safety. Verify the domain independently before sharing information."
     )
     return dict(answer="\n".join(lines), citations=data.ids)
 

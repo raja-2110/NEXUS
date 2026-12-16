@@ -284,3 +284,56 @@ def test_login_requires_unchanged_account(client, monkeypatch):
         ).status_code
         == 401
     )
+
+
+def test_reputation_consent_and_alert(client, monkeypatch):
+    import time
+    from . import reputation
+
+    calls = []
+
+    async def download():
+        calls.append(1)
+        return {"example.org"}, "1", time.time() + 120
+
+    monkeypatch.setattr(reputation, "download", download)
+    monkeypatch.setattr(main.feed, "expires", 0)
+    monkeypatch.setattr(main.feed, "retry", 0)
+    monkeypatch.setattr(main.feed, "entries", set())
+    monkeypatch.setattr(main.feed, "version", "")
+    user = register(client, "feed")
+    data = dict(url="https://a.example.org/private", sources=["reputation"])
+    assert client.post("assessments", headers=user, json=data).status_code == 403
+    assert not calls
+    client.patch(
+        "preferences", headers=user, json=dict(days=7, network=True, muted=False)
+    )
+    for domain, expected in [
+        ("a.example.org", "match"),
+        ("otherexample.org", "no_match"),
+    ]:
+        data["url"] = "https://" + domain
+        rid = client.post("assessments", headers=user, json=data).json()["id"]
+        for _ in range(40):
+            record = client.get("assessments/" + rid, headers=user).json()
+            if record["facts"]["reputation"]["status"] != "pending":
+                break
+            time.sleep(0.1)
+        assert record["facts"]["reputation"]["status"] == expected
+        assert record["coverage"] == "2/2"
+        assert record["score"] == (70 if expected == "match" else 0)
+        assert bool(record["alert"]) == (expected == "match")
+    assert len(calls) == 1
+
+
+def test_expired_feed_cannot_score():
+    import asyncio, time
+    from .reputation import Feed, parse
+
+    cache = Feed()
+    cache.entries = {"example.org"}
+    cache.version = "1"
+    cache.retry = time.time() + 60
+    assert asyncio.run(cache.lookup("example.org", "example.org"))[0] == "stale"
+    with pytest.raises(ValueError):
+        parse(b"# Number of entries: 123456\nexample.org")

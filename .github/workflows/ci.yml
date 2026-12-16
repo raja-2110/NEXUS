@@ -37,6 +37,9 @@ jobs:
           npm test --prefix apps/extension
           npm audit --prefix apps/dashboard --audit-level=high
           npm audit --prefix apps/extension --audit-level=high
+      - name: Record public example.org provider results
+        if: runner.os == 'Linux' && github.event_name == 'push' && contains(github.event.head_commit.message, '[provider-check]')
+        run: .venv/bin/python -m scripts.check_providers
       - run: npx playwright install chromium
         working-directory: apps/extension
       - run: node apps/extension/browser.cjs --dashboard
