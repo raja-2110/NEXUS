@@ -646,6 +646,24 @@ def delete(ctx=account):
     return {"ok": True}
 
 
+def research_metrics():
+    # The live API reads aggregate results only. No weights or training dependencies.
+    try:
+        report = json.loads((HERE.parents[1] / "ml" / "results.json").read_text())
+        external = report["external"]
+        return {
+            "external_test": f"{external['rows']:,} URLs · {external['overlap']} shared domains",
+            "precision_target": "90% on both tests",
+            **{
+                f"{label}_precision": f"{report[key]['precision']:.2%} internal · {external[key]['precision']:.2%} external"
+                for key, label in [("logistic", "logistic"), ("forest", "forest")]
+            },
+            "external_false_positives": f"{external['logistic']['false_positive_rate']:.2%} logistic · {external['forest']['false_positive_rate']:.2%} forest",
+        }
+    except (OSError, KeyError, TypeError, ValueError):
+        return {"external_test": "Report unavailable"}
+
+
 @api.get("/diagnostics")
 def diagnostics(ctx=account):
     db, c = ctx
@@ -661,7 +679,8 @@ def diagnostics(ctx=account):
         if latency
         else None,
         reputation=feed.status(),
-        ml="Disabled",
+        ml="Disabled · Research only",
+        **research_metrics(),
         external_ai="Disabled",
     )
 

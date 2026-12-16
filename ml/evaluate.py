@@ -18,24 +18,10 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
+from .features import FEATURES, vector
 from apps.api.intelligence import analyze, suffix
 
 ARCHIVE_SHA256 = "0a639fd03aea6308c5b1c10c92aa23c2ce1505447a9137271865cd0badc9a59a"
-FEATURES = [
-    "length",
-    "host_length",
-    "dots",
-    "path_length",
-    "digits",
-    "encoded",
-    "hyphens",
-    "https",
-    "query_fields",
-    "ip",
-    "userinfo",
-    "similar",
-    "idna",
-]
 
 
 def read(path):
@@ -86,19 +72,7 @@ def prepare(rows, groups=None, exclude=None):
                 records[key] = None
             excluded += 1
             continue
-        codes = {r["code"] for r in reasons}
-        features = [
-            len(url),
-            len(host),
-            host.count("."),
-            len(parts.path),
-            sum(c.isdigit() for c in url),
-            url.count("%"),
-            host.count("-"),
-            parts.scheme == "https",
-            parts.query.count("&") + bool(parts.query),
-            *[c in codes for c in FEATURES[9:]],
-        ]
+        features = vector(url, host, parts, reasons)
         bucket = int(hashlib.sha256(group.encode()).hexdigest(), 16) % 100
         records[key] = (
             features,
@@ -107,6 +81,8 @@ def prepare(rows, groups=None, exclude=None):
             bucket,
         )
     rows = [r for r in records.values() if r]
+    if not rows:
+        raise ValueError("No eligible rows")
     x, y, rules, buckets = map(np.asarray, zip(*rows))
     return x, y, rules, buckets, excluded + len(records) - len(rows)
 
@@ -208,6 +184,17 @@ def evaluate(rows, independent=None, export=False):
                 Path("logistic.json").read_bytes()
             ).hexdigest()
             print("MODEL " + json.dumps(artifact))
+    if independent is not None:
+        report["precision_gate"] = {
+            name: bool(
+                report[name]["validation_gate"]
+                and min(
+                    report[name]["precision"], report["external"][name]["precision"]
+                )
+                >= 0.9
+            )
+            for name in ["logistic", "forest"]
+        }
     return report
 
 

@@ -13,4 +13,27 @@ From the project root, after installing the core requirements, install the optio
 
 The script drops malformed inputs and conflicting canonical keys, deduplicates URL keys, then assigns registrable domains to 70/15/15 buckets by SHA-256. Features use lexical signals only. Scaling fits on training rows. Logistic regression and a seeded forest choose the best recall at validation precision of at least 90%. If no threshold qualifies, the report flags the failed gate and reports the 0.5 baseline. Test recall includes a Wilson interval. Brier scores for deterministic rules describe numerical error only. The heuristic score has no probabilistic calibration.
 
-No acquisition timestamps support temporal holdout. Historical data can overrepresent particular domains and URL formats. Independent evaluation, subgroup testing, drift monitoring and approval are still needed. This revision has only exercised synthetic fixtures because access to the official archive failed. No dataset performance claim is made.
+## Release decision
+
+**Do not deploy either model.** [Training run](https://github.com/raja-2110/NEXUS/actions/runs/49832828169) · [Metrics, hashes, thresholds and confidence intervals](results.json)
+
+| Model | Internal precision | External precision | External recall | External false positives |
+|---|---:|---:|---:|---:|
+| Logistic regression | 91.39% | 48.45% | 99.78% | 4,341 of 4,369 |
+| Random forest | 91.30% | 48.47% | 99.88% | 4,342 of 4,369 |
+
+Training used 162,148 records, validation 35,404 and internal testing 37,128 after 1,115 exclusions. The external source was a [separate labeled CSV](https://github.com/frangelbarrera/phishing-detection-rnn-cnn/blob/main/dataset_phishing.csv) with 5,715 phishing and 5,715 legitimate examples. Only URL and status were used. Hash checks precede parsing. After exclusions for overlapping domains, invalid records and duplicate or conflicting keys, 8,458 URLs remained across 5,780 domains. Of these 4,089 were phishing. No retained registrable domain crossed sources. Source collection independence and upstream data rights have not been independently audited. Neither raw dataset is redistributed.
+
+The validation thresholds favored recall and transferred poorly. Even the forest's external ROC AUC was only 0.545. At a 50-point cutoff the local rules alone flagged no external positives. These results do not support safety guarantees for either approach. URL formats and sampling differ, and no reliable temporal split is available. Future revisions need representative benign deep links, deployment prevalence estimates, and a new untouched evaluation set. Do not tune against these external results.
+
+## Reproduction and offline scoring
+
+Run the Offline phishing evaluation workflow or supply both hash-matched files to the evaluator from a scratch directory with the repository on PYTHONPATH. It writes results.json and logistic.json in the working directory. Only the logistic model is exported, as plain numbers. CI tests parity, digest rejection and domain exclusion. The digest checks accidental changes and assumes a trusted repository checkout.
+
+From the repository root, after core setup, run the following local experiment. No URL is fetched, saved or echoed by the predictor.
+
+```sh
+echo "https://example.org" | .venv/bin/python -m ml.predict
+```
+
+The flag applies the research threshold and has no effect on the scanner, monitoring, alerts or network requests. Model scores are uncalibrated.

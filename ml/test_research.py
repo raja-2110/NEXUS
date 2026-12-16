@@ -1,0 +1,61 @@
+import json
+import numpy as np
+import pytest
+from sklearn.linear_model import LogisticRegression
+from sklearn.preprocessing import StandardScaler
+from . import predict
+from .evaluate import prepare
+
+
+def test_domain_isolation():
+    groups = set()
+    prepare([dict(URL="https://a.example.co.uk", label="0")], groups)
+    rows = [
+        dict(URL="http://b.example.co.uk/path", label="1"),
+        dict(URL="https://other.org", label="1"),
+    ]
+    assert prepare(rows, exclude=groups)[-1] == 1
+    with pytest.raises(ValueError):
+        prepare([rows[0], dict(rows[0], label="0")])
+
+
+def test_parity_and_tamper(tmp_path, monkeypatch):
+    model = predict.load_model()
+    for url in [
+        "https://example.org",
+        "http://127.0.0.1/path?q=1",
+        "https://bücher.example",
+    ]:
+        x = prepare([dict(URL=url, label="1")])[0]
+        scaler = StandardScaler()
+        scaler.mean_ = np.array(model["mean"])
+        scaler.scale_ = np.array(model["scale"])
+        clf = LogisticRegression()
+        clf.classes_ = np.array([0, 1])
+        clf.coef_ = np.array([model["weights"]])
+        clf.intercept_ = np.array([model["intercept"]])
+        assert predict.predict(url)["model_score"] == pytest.approx(
+            clf.predict_proba(scaler.transform(x))[0, 1], abs=1e-12
+        )
+    (tmp_path / "results.json").write_bytes(
+        (predict.ROOT / "results.json").read_bytes()
+    )
+    (tmp_path / "logistic.json").write_text(json.dumps(dict(model, threshold=0.99)))
+    monkeypatch.setattr(predict, "ROOT", tmp_path)
+    with pytest.raises(ValueError, match="digest"):
+        predict.load_model()
+
+
+def test_release_status():
+    from apps.api.main import research_metrics
+
+    report = json.loads((predict.ROOT / "results.json").read_bytes())
+    assert report["external"]["overlap"] == 0
+    assert report["external"]["rows"] + report["external"]["excluded"] == 11430
+    for key in ["logistic", "forest"]:
+        assert report["precision_gate"][key] == (
+            report[key]["validation_gate"]
+            and min(report[key]["precision"], report["external"][key]["precision"])
+            >= 0.9
+        )
+    assert "external" in research_metrics()["forest_precision"]

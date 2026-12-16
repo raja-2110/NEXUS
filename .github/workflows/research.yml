@@ -15,6 +15,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r requirements.txt -r ml/requirements.txt
+      - run: python -m pytest -q ml
       - name: Fetch pinned data as inert files
         run: |
           curl --fail --location --retry 2 --max-time 90 https://archive.ics.uci.edu/static/public/967/phiusiil+phishing+url+dataset.zip -o /tmp/uci.zip
