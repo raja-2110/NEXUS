@@ -64,6 +64,8 @@ def package():
                     Path("apps/dashboard/node_modules") / lib / "LICENSE",
                     f"licenses/{lib}.txt",
                 )
+        # Reopen the finalized ZIP so Windows uses normalized archive paths.
+        with zipfile.ZipFile(bundle) as z:
             z.extractall(Path(tmp) / "clean")
         subprocess.run(
             [sys.executable, "-m", "scripts.endurance", "--smoke"],
