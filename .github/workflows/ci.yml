@@ -42,9 +42,24 @@ jobs:
         run: .venv/bin/python -m scripts.check_providers
       - run: npx playwright install chromium
         working-directory: apps/extension
+      - name: Check loopback delivery and redaction
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            .venv/Scripts/python.exe -m scripts.endurance --smoke
+          else
+            .venv/bin/python -m scripts.endurance --smoke
+          fi
       - run: node apps/extension/browser.cjs --dashboard
+        env:
+          SHOTS: ${{ runner.temp }}/screenshots
       - run: node apps/extension/browser.cjs --fixture-permissions
       - uses: actions/upload-artifact@v4
         with:
           name: extension-${{ matrix.os }}
           path: apps/extension/dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-${{ matrix.os }}
+          path: ${{ runner.temp }}/screenshots/
+          if-no-files-found: error

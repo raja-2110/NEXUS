@@ -5,7 +5,7 @@ const { chromium } = require("playwright"),
   path = require("node:path"),
   os = require("node:os"),
   assert = require("node:assert/strict"),
-  { spawn } = require("node:child_process");
+  { spawn, execFileSync } = require("node:child_process");
 const root = path.resolve(__dirname, "../.."),
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-")),
   home = "http://127.0.0.1:8765";
@@ -22,14 +22,15 @@ const ui = process.argv.includes("--dashboard");
 let context, server, child;
 const button = (page, name) =>
   page.getByRole("button", { name, exact: true }).click();
-async function main() {
-  if (
-    await fetch(home).then(
-      () => true,
-      () => false,
-    )
-  )
-    throw Error("Stop NEXUS on 8765 before running isolated tests");
+function stopApi() {
+  if (!child?.pid || child.exitCode !== null || child.signalCode !== null)
+    return;
+  // Windows virtual environments use a launcher with a child Python process.
+  if (process.platform === "win32")
+    execFileSync("taskkill", ["/PID", String(child.pid), "/T", "/F"]);
+  else child.kill();
+}
+async function startApi() {
   child = spawn(
     process.env.PYTHON ||
       path.join(
@@ -50,6 +51,16 @@ async function main() {
       () => false,
     ),
   );
+}
+async function main() {
+  if (
+    await fetch(home).then(
+      () => true,
+      () => false,
+    )
+  )
+    throw Error("Stop NEXUS on 8765 before running isolated tests");
+  await startApi();
   server = http.createServer((req, res) => {
     if (req.url.startsWith("/jump"))
       res.writeHead(302, { Location: "/destination?private=123" });
@@ -133,8 +144,16 @@ async function main() {
   await button(page, "Show alerts today");
   await button(page, "Ask Copilot");
   await page.getByText(/1 matching record/).waitFor();
+  if (process.env.SHOTS)
+    await page.screenshot({
+      path: path.join(process.env.SHOTS, "copilot.png"),
+      fullPage: true,
+    });
   await citation.click();
-  await page.getByRole("dialog").getByRole("heading", { name: /paypa1\.com/ }).waitFor();
+  await page
+    .getByRole("dialog")
+    .getByRole("heading", { name: /paypa1\.com/ })
+    .waitFor();
   await button(page, "Close");
   await button(page, "Settings");
   await button(page, "Generate pairing code");
@@ -264,12 +283,52 @@ async function main() {
   await button(page, "Resume");
   if (ui) await invoke("devices/self?enabled=false", token, undefined, "PATCH");
   else {
+    // Take only the temporary API offline. The controlled site remains reachable.
+    const exited = new Promise((resolve) => child.once("exit", resolve));
+    stopApi();
+    await exited;
+    await target.goto(site + "/offline?private=123");
+    const state = () =>
+      popup.evaluate(() =>
+        chrome.storage.local.get(["queue", "offline", "retry"]),
+      );
+    await until(async () => {
+      const current = await state();
+      return current.offline && current.queue.length === 1;
+    });
+    const queued = (await state()).queue;
+    assert.equal(queued[0].url, site);
+    assert(!JSON.stringify(queued).includes("private"));
+    const cdp = await context.newCDPSession(popup);
+    let stopped = false;
+    cdp.on("ServiceWorker.workerVersionUpdated", ({ versions }) => {
+      if (
+        versions.some(
+          (v) => v.scriptURL === sw.url() && v.runningStatus === "stopped",
+        )
+      )
+        stopped = true;
+    });
+    await cdp.send("ServiceWorker.enable");
+    await cdp.send("ServiceWorker.stopAllWorkers");
+    await until(() => stopped);
+    await cdp.detach();
+    assert.deepEqual((await state()).queue, queued);
+    await startApi();
+    // Wake the worker through the popup after retry backoff, as an alarm would.
+    await until(async () => {
+      await popup.evaluate(() => chrome.runtime.sendMessage("sync"));
+      const current = await state();
+      return !current.offline && current.queue.length === 0;
+    });
+    await until(async () => (await count()) === 3);
+    console.log("Offline recovery and persisted queue passed");
     await button(popup, "Disable monitoring");
     await popup.getByText("Monitoring off", { exact: true }).waitFor();
   }
   await target.goto(site + "/stopped");
   await wait(800);
-  assert.equal(await count(), 2);
+  assert.equal(await count(), ui ? 2 : 3);
   await button(page, "Settings");
   page.once("dialog", (d) => d.accept());
   await button(page, "Delete account and data");
@@ -286,7 +345,7 @@ main()
   .finally(async () => {
     await context?.close();
     server?.close();
-    child?.kill();
+    stopApi();
     if (child && child.exitCode === null)
       await Promise.race([
         new Promise((r) => child.once("exit", r)),
