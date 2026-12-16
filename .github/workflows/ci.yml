@@ -1,5 +1,5 @@
 name: NEXUS local verification
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
@@ -42,13 +42,13 @@ jobs:
         run: .venv/bin/python -m scripts.check_providers
       - run: npx playwright install chromium
         working-directory: apps/extension
-      - name: Check loopback delivery and redaction
+      - name: Build and verify isolated release archive
         shell: bash
         run: |
           if [[ "$RUNNER_OS" == Windows ]]; then
-            .venv/Scripts/python.exe -m scripts.endurance --smoke
+            .venv/Scripts/python.exe -m scripts.package_rc
           else
-            .venv/bin/python -m scripts.endurance --smoke
+            .venv/bin/python -m scripts.package_rc
           fi
       - run: node apps/extension/browser.cjs --dashboard
         env:
@@ -62,4 +62,18 @@ jobs:
         with:
           name: screenshots-${{ matrix.os }}
           path: ${{ runner.temp }}/screenshots/
+          if-no-files-found: error
+      - name: Run ten-minute endurance test on manual dispatch
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            .venv/Scripts/python.exe -m scripts.endurance
+          else
+            .venv/bin/python -m scripts.endurance
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NEXUS-RC-${{ matrix.os }}
+          path: dist/NEXUS-*.zip*
           if-no-files-found: error

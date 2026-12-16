@@ -3,7 +3,6 @@
 import argparse
 import json
 import socket
-import sqlite3
 import tempfile
 import threading
 import time
@@ -14,6 +13,7 @@ from uuid import uuid4
 import httpx
 import uvicorn
 from websockets.sync.client import connect
+
 from apps.api import main
 
 
@@ -24,6 +24,7 @@ def measure(client, port, count):
         response.raise_for_status()
         return response.json()
 
+    client.get(f"http://127.0.0.1:{port}/").raise_for_status()
     user = post("auth/register", email="load@example.org", password=str(uuid4()))[
         "token"
     ]
@@ -33,7 +34,7 @@ def measure(client, port, count):
     ).raise_for_status()
     sent, latency, lag, records = [], [], [], []
     with connect(f"ws://127.0.0.1:{port}/api/v1/stream", proxy=None) as ws:
-        ws.send(json.dumps(dict(token=user, after=0)))
+        ws.send(json.dumps({"token": user, "after": 0}))
 
         def consume():
             while len(records) < count:
@@ -48,12 +49,12 @@ def measure(client, port, count):
         peak = 0
         for i in range(count):
             time.sleep(max(0, start + i * 0.6 - time.monotonic()))
-            event = dict(
-                id=str(uuid4()),
-                kind="navigation",
-                observed=datetime.now(UTC).isoformat(),
-                url=f"https://load{i}.example.org/private?hidden=yes",
-            )
+            event = {
+                "id": str(uuid4()),
+                "kind": "navigation",
+                "observed": datetime.now(UTC).isoformat(),
+                "url": f"https://load{i}.example.org/private?hidden=yes",
+            }
             sent.append(time.monotonic())
             result = post("events/batch", device, events=[event])
             latency.append(time.monotonic() - sent[-1])
@@ -63,7 +64,7 @@ def measure(client, port, count):
         reader.join(timeout=12)
         if reader.is_alive():
             raise RuntimeError("Stream failed to drain")
-    with sqlite3.connect(main.DB) as db:
+    with main.database(read=True) as db:
         rows = db.execute("SELECT id,target FROM records ORDER BY seq").fetchall()
     if len(rows) != count or records != [r[0] for r in rows]:
         raise RuntimeError("Persistence or stream delivery mismatch")
@@ -75,14 +76,14 @@ def measure(client, port, count):
 
     print(
         json.dumps(
-            dict(
-                events=count,
-                elapsed_seconds=round(time.monotonic() - start, 2),
-                api_p95_ms=p95(latency),
-                stream_p95_ms=p95(lag),
-                peak_outstanding=peak,
-                remaining=count - len(records),
-            )
+            {
+                "events": count,
+                "elapsed_seconds": round(time.monotonic() - start, 2),
+                "api_p95_ms": p95(latency),
+                "stream_p95_ms": p95(lag),
+                "peak_outstanding": peak,
+                "remaining": count - len(records),
+            }
         )
     )
 

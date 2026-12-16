@@ -2,7 +2,7 @@
 
 A local browser security companion. Inspect a URL, review the evidence behind a score and follow opt-in navigation events as they arrive. The dashboard and API run in one Python process. No Docker, Redis, service account or paid provider is needed.
 
-**Local development build.** The [validation notes](docs/validation.md) distinguish tested paths from outstanding release checks. The earlier release candidate stays available at [b72dc5c](https://github.com/raja-2110/NEXUS/tree/b72dc5c). This branch uses a new database and does not migrate legacy accounts, telemetry or tokens.
+**Local release candidate under validation.** The [validation notes](docs/validation.md) distinguish tested paths from outstanding release checks. The earlier release candidate stays available at [b72dc5c](https://github.com/raja-2110/NEXUS/tree/b72dc5c). This branch uses a new database and does not migrate legacy accounts, telemetry or tokens.
 
 ![Dashboard showing controlled test activity](docs/overview.png)
 
@@ -39,7 +39,7 @@ The API serves the production assets and the versioned API on the same origin. R
 2. In Chrome, open `chrome://extensions`, enable Developer mode, select **Load unpacked** and choose **apps/extension/dist**. Pin NEXUS.
 3. In **Settings**, generate a one-time pairing code. Paste it in the popup within five minutes. Use **Scan this page** to inspect the active origin or **Summarize page locally** to extract up to three sentences on demand.
 4. Review the collection notice before enabling monitoring. Chrome asks for optional HTTP(S) and webRequest access. Visit a normal test page and check **Live monitor**. Open an event for its origin, browser identifier, time, redirect source and risk factors. Disable monitoring to clear pending events. Unlink a device in Settings to invalidate its token.
-5. In **URL scanner**, optional network sources require both the Settings toggle and an explicit selection for this scan. DNS and TLS disclose the host, while RDAP uses the registrable domain. DNS can run as part of TLS. Already transmitted queries cannot be recalled. Reputation uses a local domain list when selected. External AI and ML inference remain disabled.
+5. In **URL scanner**, optional network sources require both the Settings toggle and an explicit selection for this scan. DNS and TLS disclose the host, while RDAP uses the registrable domain. DNS can run as part of TLS. Already transmitted queries cannot be recalled. Reputation uses a local domain list when selected. External AI is off by default. ML inference remains disabled.
 6. Select one or two assessments in **Copilot** for a cited explanation. Use **History** to filter or download your records. **Settings** controls retention and alerts. Deleting the account removes its sessions, paired credentials, stream and assessment history. Exported files and manual backups remain under your control.
 
 ## Private and offline checks
@@ -79,3 +79,7 @@ With no selection, try “Show alerts today”, “Recent redirects” or “Hig
 Local explanations work without an API key. To let users opt into OpenAI prioritization, set NEXUS_AI_ENABLED=1 and NEXUS_AI_KEY in the API server environment and restart it. NEXUS_AI_MODEL defaults to gpt-4o-mini. Keep keys out of the dashboard and repository. Provider charges may apply.
 
 For a consented question with selected records and available advice, the server sends scores, signal codes, check statuses and allowed advice codes to OpenAI. It omits the question, URLs and record IDs. Only an allowed code can change which local recommendation appears first. Provider failures fall back to local advice. This feature does not change risk scores or enable the experimental ML model.
+
+## Release candidate
+
+Open [GitHub Actions](https://github.com/raja-2110/NEXUS/actions/workflows/ci.yml) and choose a successful run on blueprint-v1. Download the NEXUS-RC artifact for your platform, unpack the outer artifact and verify the inner ZIP against its SHA-256 file. Extract that ZIP into an empty directory. The build includes dashboard and extension assets. It excludes local databases, browser profiles, credentials and the older applications. See the [release checklist](docs/release.md) for installation, checks and rollback.
