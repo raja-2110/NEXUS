@@ -160,7 +160,21 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
       await stop(msg);
     } else await sync();
   })
-    .then(() => reply({ ok: true }))
+    .then(async () => {
+      reply({ ok: true });
+      // Chromium can report granted webRequest listeners without delivering events
+      // until the extension registers them during startup. Preserve pairing and
+      // consent in storage, and restart only after an explicit enable gesture.
+      if (
+        msg === "enable" &&
+        chrome.runtime
+          .getManifest()
+          .optional_permissions?.includes("webRequest") &&
+        (await local.get("enabled")).enabled
+      ) {
+        chrome.runtime.reload();
+      }
+    })
     .catch((e) => reply({ error: String(e) }));
   return true;
 });

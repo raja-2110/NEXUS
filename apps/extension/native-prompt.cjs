@@ -86,7 +86,6 @@ async function prompt(popup, approve) {
   assert.equal(buttons.length, 1, "Expected one affirmative prompt button");
   const { x, y } = buttons[0];
   execFileSync("xdotool", ["mousemove", String(x), String(y), "click", "1"]);
-  await popup.getByText("Monitoring on", { exact: true }).waitFor();
 }
 async function check(popup, target, site, count) {
   const access = () => popup.evaluate(() => chrome.permissions.getAll());
@@ -101,7 +100,15 @@ async function check(popup, target, site, count) {
   await target.goto(site + "/denied");
   await delay(800);
   assert.equal(await count(), 0);
+  const context = popup.context();
+  const popupUrl = popup.url();
+  const ready = context.waitForEvent("serviceworker", { timeout: 20000 });
   await prompt(popup, true);
+  await ready;
+  popup = await context.newPage();
+  popup.setDefaultTimeout(8000);
+  await popup.goto(popupUrl);
+  await popup.getByText("Monitoring on", { exact: true }).waitFor();
   const grants = await access();
   assert(grants.permissions.includes("webRequest"));
   assert(
