@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS records (
  seq INTEGER PRIMARY KEY AUTOINCREMENT, owner INTEGER REFERENCES users, id TEXT UNIQUE,
  device TEXT, event TEXT, kind TEXT, observed TEXT, received REAL,
  target TEXT, origin TEXT, score INTEGER, reasons TEXT, facts TEXT, alert TEXT,
+ feedback TEXT CHECK (feedback IN ('too_high','reasonable','too_low')),
  UNIQUE(owner,device,event)
 );
 CREATE INDEX IF NOT EXISTS history ON records(owner,seq);

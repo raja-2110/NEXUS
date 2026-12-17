@@ -69,6 +69,12 @@ def init():
         if db.execute("PRAGMA user_version").fetchone()[0] > 1:
             raise RuntimeError("Database requires a newer NEXUS build")
         db.executescript((HERE / "schema.sql").read_text())
+        if "feedback" not in {
+            r["name"] for r in db.execute("PRAGMA table_info(records)")
+        }:
+            db.execute(
+                "ALTER TABLE records ADD COLUMN feedback TEXT CHECK (feedback IN ('too_high','reasonable','too_low'))"
+            )
 
 
 def cleanup(db):
@@ -234,8 +240,8 @@ def finish(row, facts):
             )
         score = min(100, sum(r["points"] for r in reasons))
         db.execute(
-            "UPDATE records SET facts=?,reasons=?,score=? WHERE id=?",
-            (json.dumps(facts), json.dumps(reasons), score, row["id"]),
+            "UPDATE records SET facts=?,reasons=?,feedback=CASE WHEN score=? THEN feedback ELSE NULL END,score=? WHERE id=?",
+            (json.dumps(facts), json.dumps(reasons), score, score, row["id"]),
         )
         publish(db, row["owner"], "assessment_updated", row["id"])
         alert(db, row["owner"], row["id"], row["target"], score)
@@ -655,6 +661,26 @@ def assessment(rid: str, ctx=account):
     return detail(ctx[0], ctx[1]["owner"], rid)
 
 
+class Feedback(BaseModel):
+    rating: Literal["too_high", "reasonable", "too_low"] | None
+    score: int = Field(ge=0, le=100)
+
+
+@api.put("/assessments/{rid}/feedback")
+def rate_assessment(rid: str, data: Feedback, ctx=account):
+    db, c = ctx
+    if not db.execute(
+        "UPDATE records SET feedback=? WHERE owner=? AND id=? AND score=?",
+        (data.rating, c["owner"], rid, data.score),
+    ).rowcount:
+        detail(db, c["owner"], rid)
+        raise HTTPException(
+            409, "The score changed. Review the updated evidence first."
+        )
+    publish(db, c["owner"], "assessment_updated", rid)
+    return detail(db, c["owner"], rid)
+
+
 @api.get("/events")
 @api.get("/assessments")
 @api.get("/alerts")
@@ -787,8 +813,8 @@ def research_metrics():
             "external_test": f"{external['rows']:,} URLs · {external['overlap']} shared domains",
             "precision_target": "90% on both tests",
             **{
-                f"{label}_precision": f"{report[key]['precision']:.2%} internal · {external[key]['precision']:.2%} external"
-                for key, label in [("logistic", "logistic"), ("forest", "forest")]
+                f"{key}_precision": f"{report[key]['precision']:.2%} internal · {external[key]['precision']:.2%} external"
+                for key in ("logistic", "forest", "host_only", "lexical")
             },
             "external_false_positives": f"{external['logistic']['false_positive_rate']:.2%} logistic · {external['forest']['false_positive_rate']:.2%} forest",
         }
@@ -805,6 +831,10 @@ def diagnostics(ctx=account):
     ).fetchone()[0]
     return dict(
         database="Connected",
+        ratings=db.execute(
+            "SELECT count(*) FROM records WHERE owner=? AND feedback IS NOT NULL",
+            (c["owner"],),
+        ).fetchone()[0],
         worker="Stopped" if app.state.worker.done() else "Running",
         pending=pending,
         api_p95_ms=round(sorted(latency)[int(len(latency) * 0.95)], 1)

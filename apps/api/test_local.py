@@ -608,3 +608,51 @@ def test_snapshot_stream_recovery(client):
         with pytest.raises(WebSocketDisconnect) as exc:
             ws.receive_json()
         assert exc.value.code == 1008
+
+
+def test_private_score_feedback(client):
+    user = register(client, "reviewer")
+    other = register(client, "unrelated")
+    item = client.post(
+        "assessments", headers=user, json={"url": "http://127.0.0.1"}
+    ).json()
+    path = "assessments/" + item["id"] + "/feedback"
+    vote = {"rating": "too_low", "score": item["score"]}
+    assert item["feedback"] is None
+    assert client.put(path, headers=other, json=vote).status_code == 404
+    assert client.put(path, headers=user, json=dict(vote, score=99)).status_code == 409
+    assert (
+        client.put(path, headers=user, json=dict(vote, rating="arbitrary")).status_code
+        == 422
+    )
+    updated = client.put(path, headers=user, json=vote).json()
+    assert updated == dict(item, feedback="too_low")
+    assert client.post("exports", headers=user).json() == [updated]
+    assert client.get("diagnostics", headers=other).json()["ratings"] == 0
+    assert client.put(path, headers=user, json=dict(vote, rating=None)).json() == item
+    client.put(path, headers=user, json=vote).raise_for_status()
+    client.delete("me/history", headers=user).raise_for_status()
+    assert client.put(path, headers=user, json=vote).status_code == 404
+
+
+def test_ai_preflight(monkeypatch, capsys):
+    from . import check_ai
+
+    calls = []
+
+    def provider(items, choices):
+        calls.append(items)
+        raise ValueError("sensitive")
+
+    monkeypatch.setattr(check_ai.copilot, "prioritize", provider)
+    monkeypatch.setenv("NEXUS_AI_ENABLED", "1")
+    monkeypatch.delenv("NEXUS_AI_KEY", raising=False)
+    assert check_ai.main(["--live"]) == 2
+    monkeypatch.setenv("NEXUS_AI_KEY", "sensitive")
+    assert check_ai.main([]) == 0
+    assert not calls
+    assert check_ai.main(["--live"]) == 1
+    assert len(calls) == 1
+    assert "sensitive" not in capsys.readouterr().out
+    monkeypatch.setattr(check_ai.copilot, "prioritize", lambda *_: "http")
+    assert check_ai.main(["--live"]) == 0

@@ -93,3 +93,9 @@ Open [GitHub Actions](https://github.com/raja-2110/NEXUS/actions/workflows/ci.ym
 ### Remove activity without closing your account
 
 In **Settings**, choose **Clear history and unlink browsers** and confirm. This deletes saved scans, events, alerts and their replay entries. It cancels unused pairing codes, revokes paired device tokens and signs out other dashboard sessions. A disconnected extension cannot submit its old queue when it reconnects. Pair again to resume monitoring. Your account and preferences remain. Local exports, backup copies and information already sent to providers are outside this operation.
+
+### Assessment feedback and provider checks
+
+Open an assessment and rate its score. Select the same rating again to clear it. Ratings are account-private, included in history exports and deleted with their assessments. A changed score resets its rating. Ratings do not train a model or change scores.
+
+Run `python -m apps.api.check_ai` in the API environment to check optional provider settings offline. Exit code 2 indicates a disabled or missing configuration. With provider access configured, adding `--live` makes one potentially billable OpenAI request using synthetic evidence only. Exit code 1 indicates a failed live check. Local explanations work independently.

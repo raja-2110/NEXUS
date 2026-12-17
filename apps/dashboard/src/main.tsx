@@ -63,6 +63,7 @@ type Item = {
   device: string;
   score: number;
   severity: string;
+  feedback: "too_low" | "reasonable" | "too_high" | null;
   alert: string;
   coverage: string;
   policy: string;
@@ -1169,6 +1170,52 @@ function App() {
               A missing listing does not rule out threats. This score is a
               heuristic, not a probability or a guarantee of safety.
             </p>
+            <fieldset className="rating" disabled={busy}>
+              <legend>How does this score look?</legend>
+              <small>
+                Optional. Saved with this assessment in your workspace. Your
+                rating doesn’t change the score or train a model.
+              </small>
+              <div>
+                {(["too_low", "reasonable", "too_high"] as const).map(
+                  (value) => (
+                    <button
+                      key={value}
+                      aria-pressed={selected.feedback === value}
+                      onClick={() =>
+                        run(async () => {
+                          const updated = await api(
+                            "assessments/" + selected.id + "/feedback",
+                            "PUT",
+                            {
+                              rating:
+                                selected.feedback === value ? null : value,
+                              score: selected.score,
+                            },
+                          );
+                          setSelected((current) =>
+                            current?.id === updated.id ? updated : current,
+                          );
+                        })
+                      }
+                    >
+                      {
+                        {
+                          too_low: "Too low",
+                          reasonable: "Looks right",
+                          too_high: "Too high",
+                        }[value]
+                      }
+                    </button>
+                  ),
+                )}
+              </div>
+              {selected.feedback && (
+                <small role="status">
+                  Rating saved. Select it again to remove it.
+                </small>
+              )}
+            </fieldset>
             {selected.alert && (
               <div className="row">
                 {["read", "dismissed"].map((state) => (

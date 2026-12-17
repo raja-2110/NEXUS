@@ -21,3 +21,4 @@ CREATE INDEX IF NOT EXISTS replay ON stream(owner,seq);
 CREATE TABLE IF NOT EXISTS invitations (
  digest TEXT PRIMARY KEY, expires DOUBLE PRECISION NOT NULL
 );
+ALTER TABLE records ADD COLUMN IF NOT EXISTS feedback TEXT CHECK (feedback IN ('too_high','reasonable','too_low'));

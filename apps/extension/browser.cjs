@@ -350,6 +350,8 @@ async function main() {
   }
   await button(page, "Alerts");
   await page.locator(".entry").first().click();
+  await button(page, "Too high");
+  await page.getByText(/Rating saved/).waitFor();
   await button(page, "Mark read");
   await page.locator(".entry").getByText("read", { exact: true }).waitFor();
   await button(page, "History");
@@ -358,6 +360,10 @@ async function main() {
   const file = await download;
   const data = fs.readFileSync(await file.path(), "utf8");
   assert.equal(JSON.parse(data).length, 3);
+  assert.equal(
+    JSON.parse(data).filter((r) => r.feedback === "too_high").length,
+    1,
+  );
   for (const privateField of [
     "hidden=true",
     "secret=true",

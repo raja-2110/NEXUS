@@ -15,12 +15,14 @@ The script drops malformed inputs and conflicting canonical keys, deduplicates U
 
 ## Release decision
 
-**Do not deploy either model.** [Training run](https://github.com/raja-2110/NEXUS/actions/runs/49832828169) · [Metrics, hashes, thresholds and confidence intervals](results.json)
+**Do not deploy any candidate.** [Training run](https://github.com/raja-2110/NEXUS/actions/runs/50021978818) · [Metrics, hashes, thresholds and confidence intervals](results.json)
 
 | Model | Internal precision | External precision | External recall | External false positives |
 |---|---:|---:|---:|---:|
 | Logistic regression | 91.39% | 48.45% | 99.78% | 4,341 of 4,369 |
 | Random forest | 91.30% | 48.47% | 99.88% | 4,342 of 4,369 |
+| Host-only forest | 89.54% | 76.25% | 54.41% | 693 of 4,369 |
+| Lexical forest | 91.41% | 67.56% | 75.69% | 1,486 of 4,369 |
 
 Training used 162,148 records, validation 35,404 and internal testing 37,128 after 1,115 exclusions. The external source was a [separate labeled CSV](https://github.com/frangelbarrera/phishing-detection-rnn-cnn/blob/main/dataset_phishing.csv) with 5,715 phishing and 5,715 legitimate examples. Only URL and status were used. Hash checks precede parsing. After exclusions for overlapping domains, invalid records and duplicate or conflicting keys, 8,458 URLs remained across 5,780 domains. Of these 4,089 were phishing. No retained registrable domain crossed sources. Source collection independence and upstream data rights have not been independently audited. Neither raw dataset is redistributed.
 
@@ -45,3 +47,5 @@ The research workflow also retrains a shallow forest using only host length, dot
 ### Host structure experiment
 
 The lexical forest uses 16 host features, including character entropy, digit runs, label lengths and hostname indicators. It excludes scheme, path and query. It uses the original domain split, fits on training data only and selects its threshold on validation data. The previously inspected external dataset is a regression set. Projected precision at 1% prevalence is a sensitivity calculation using the measured true and false positive rates. It assumes those rates transfer and does not establish real-world accuracy. The experiment exports no deployable weights and cannot enable inference. Promotion requires new independent evidence.
+
+[Evaluation run 50021978818](https://github.com/raja-2110/NEXUS/actions/runs/50021978818) produced the checked-in results and logistic artifact. The lexical forest achieved 91.41% precision internally and 67.56% externally, with 1,486 external false positives. All four candidates failed the two-set precision requirement. Live scoring stays deterministic.

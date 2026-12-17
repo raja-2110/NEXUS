@@ -52,7 +52,7 @@ def test_release_status():
     report = json.loads((predict.ROOT / "results.json").read_bytes())
     assert report["external"]["overlap"] == 0
     assert report["external"]["rows"] + report["external"]["excluded"] == 11430
-    for key in ["logistic", "forest"]:
+    for key in ["logistic", "forest", "host_only", "lexical"]:
         assert report["precision_gate"][key] == (
             report[key]["validation_gate"]
             and min(report[key]["precision"], report["external"][key]["precision"])

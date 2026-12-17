@@ -644,3 +644,24 @@ form > .primary {
   color: var(--text);
   overflow-wrap: anywhere;
 }
+.rating {
+  margin: 1rem 0;
+  border: 1px solid currentColor;
+  border-radius: 12px;
+  padding: 12px;
+  min-width: 0;
+}
+.rating legend {
+  font-weight: 600;
+  padding: 0 5px;
+}
+.rating div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0;
+}
+.rating button[aria-pressed="true"] {
+  background: #5ce8cf;
+  color: #082422;
+}
