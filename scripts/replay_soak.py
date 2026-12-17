@@ -4,10 +4,11 @@ import argparse
 import json
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from websockets.sync.client import connect
+
 from .endurance import run
 
 

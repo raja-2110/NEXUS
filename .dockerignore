@@ -7,3 +7,4 @@
 !apps/dashboard/src/**
 !apps/shared/*.ts
 !ml/results.json
+!scripts/local_backup.py

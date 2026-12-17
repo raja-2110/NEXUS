@@ -46,3 +46,18 @@ Stop the API, disable the extension and preserve the entire .local directory sec
 Use `python -m scripts.replay_soak --smoke` for two rounds or `python -m scripts.replay_soak --minutes 41` for the extended run. Use the local virtual environment without server settings. The script starts its own loopback service on a random port and creates three test accounts in a temporary database. Every three seconds each client submits five synthetic navigations twice, then reconnects from its last sequence. Each export must have the same ordered record IDs as that account's stream, the original event IDs exactly once and only that account's expected origin. The replay timer includes the original request, retry, reconnect and heartbeat. Timing excludes browser rendering.
 
 The dashboard asks for a snapshot watermark on first connection, then resumes from its last sequence. Clients can still request full replay with numeric zero. An expired or future cursor receives resync_required with the current watermark. Reload the HTTP snapshot on this message.
+
+## SQLite backup and recovery
+
+For the single-machine version, run the following from the repository root with the project virtual environment active. Use an existing access-controlled directory on encrypted storage. Choose a different filename for each snapshot. Keep recovery files outside the project and away from synced folders. Use the same NEXUS_DB setting as the service or add `--source path/to/nexus.db`.
+
+```sh
+python -m scripts.local_backup /secure/nexus-recovery.db
+python -m scripts.local_backup /secure/nexus-recovery.db --verify
+```
+
+The SQLite backup API includes committed transactions from the write-ahead log. It can run while NEXUS is online. The tool checks the schema, integrity and foreign keys, removes expired records, session and device credentials, invitations and replay history, disables network checks, cancels pending lookups, compacts the copy and verifies it again. Publishing the snapshot requires a filesystem supporting hard links. An existing destination is never overwritten.
+
+Recovery files are **not encrypted** by this tool. They still contain emails, password hashes, retained activity and preferences. Store the printed SHA-256 separately and compare it before recovery. Only open backups you trust. Expire copies promptly, including after a user requests deletion.
+
+To rehearse recovery, verify the copy, duplicate it to a fresh private directory without any database sidecar files, point NEXUS_DB at that duplicate and start the service on loopback. Avoid overwriting a running database. Check account access and history. Log in again and pair each device from scratch. A backup can restore old passwords and previously deleted records. Review retention and authorization before replacing the original. PostgreSQL deployments use the [Compose backup procedure](compose.md).

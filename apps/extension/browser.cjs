@@ -19,6 +19,11 @@ async function until(fn) {
   throw Error("Timed out: " + fn);
 }
 const ui = process.argv.includes("--dashboard");
+const native = process.argv.includes("--native-permissions");
+if (native) {
+  assert(!ui && !process.argv.includes("--fixture-permissions"));
+  require("./native-prompt.cjs").isolatedDisplay();
+}
 let context, server, child;
 const button = (page, name) =>
   page.getByRole("button", { name, exact: true }).click();
@@ -90,7 +95,7 @@ async function main() {
     dist = fixture;
   }
   context = await chromium.launchPersistentContext(path.join(tmp, "profile"), {
-    headless: true,
+    headless: !native,
     ignoreDefaultArgs: ["--disable-extensions"],
     channel: "chromium",
     executablePath: process.env.CHROMIUM,
@@ -244,6 +249,10 @@ async function main() {
         ).length,
     );
   assert.equal(await count(), 0);
+  if (native) {
+    await require("./native-prompt.cjs").check(popup, target, site, count);
+    return;
+  }
   await button(page, "Live monitor");
   if (!ui) {
     await button(popup, "Enable monitoring");
