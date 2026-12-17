@@ -99,10 +99,14 @@ async function main() {
     ignoreDefaultArgs: ["--disable-extensions"],
     channel: "chromium",
     executablePath: process.env.CHROMIUM,
-    viewport: { width: 1330, height: 840 },
+    viewport: native ? null : { width: 1330, height: 840 },
     args: ui
       ? []
-      : ["--disable-extensions-except=" + dist, "--load-extension=" + dist],
+      : [
+          "--disable-extensions-except=" + dist,
+          "--load-extension=" + dist,
+          ...(native ? ["--window-size=1330,840", "--disable-gpu"] : []),
+        ],
   });
   const sw = ui
     ? null
@@ -128,6 +132,39 @@ async function main() {
     console.log(
       "Unmodified extension starts unpaired without broad permissions",
     );
+    return;
+  }
+  const invoke = async (path, token, body, method = "POST") => {
+    const response = await fetch(home + "/api/v1/" + path, {
+      method,
+      headers: {
+        Authorization: "Bearer " + token,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+    assert(response.ok, path + " " + response.status);
+    return response.json();
+  };
+  if (native) {
+    const user = await invoke("auth/register", "", {
+      email: "native@example.org",
+      password: require("node:crypto").randomUUID(),
+    });
+    const { code } = await invoke("devices/code", user.token);
+    const target = await context.newPage();
+    const popup = await context.newPage();
+    await popup.goto(
+      "chrome-extension://" + new URL(sw.url()).host + "/popup.html",
+    );
+    await popup.bringToFront();
+    await popup.fill("#code", code);
+    await button(popup, "Pair browser");
+    await popup.getByText(/Optional monitoring/).waitFor();
+    console.log("Native permission test paired");
+    const count = async () =>
+      (await invoke("events", user.token, undefined, "GET")).length;
+    await require("./native-prompt.cjs").check(popup, target, site, count);
     return;
   }
   const page = await context.newPage();
@@ -211,18 +248,6 @@ async function main() {
   const popup = await context.newPage();
   popup.on("pageerror", console.log);
   popup.setDefaultTimeout(6000);
-  const invoke = async (path, token, body, method = "POST") => {
-    const response = await fetch(home + "/api/v1/" + path, {
-      method,
-      headers: {
-        Authorization: "Bearer " + token,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(body),
-    });
-    assert(response.ok, path + " " + response.status);
-    return response.json();
-  };
   let token;
   if (ui) {
     token = (await invoke("devices/pair", "", { code })).token;
@@ -249,10 +274,7 @@ async function main() {
         ).length,
     );
   assert.equal(await count(), 0);
-  if (native) {
-    await require("./native-prompt.cjs").check(popup, target, site, count);
-    return;
-  }
+
   await button(page, "Live monitor");
   if (!ui) {
     await button(popup, "Enable monitoring");
