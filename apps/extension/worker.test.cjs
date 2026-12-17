@@ -61,7 +61,11 @@ function boot(state, code = bundle) {
 test("manifest leaves broad access optional and excludes incognito", () => {
   assert.equal(manifest.incognito, "not_allowed");
   assert.deepEqual(manifest.host_permissions, ["http://127.0.0.1/*"]);
-  assert.deepEqual(manifest.optional_permissions, ["webRequest"]);
+  assert(manifest.permissions.includes("webRequest"));
+  assert.deepEqual(manifest.optional_host_permissions, [
+    "https://*/*",
+    "http://*/*",
+  ]);
 });
 test("monitoring off, origin-only queue, retry after restart, permission loss", async () => {
   const state = { token: "device" };
@@ -280,7 +284,6 @@ for (const status of [401, 403])
       assert(!state.enabled && !state.queue?.length);
       assert.equal(Boolean(state.token), status === 403);
       assert.deepEqual(removed, {
-        permissions: ["webRequest"],
         origins: ["http://*/*", "https://*/*"],
       });
     },

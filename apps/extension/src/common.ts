@@ -10,20 +10,15 @@ export async function boundState() {
   return state;
 }
 export const access = {
-  permissions: ["webRequest" as const],
   origins: ["http://*/*", "https://*/*"],
 };
 // Remove only optional monitoring grants. The workspace host stays available.
 export async function releaseAccess() {
   const manifest = chrome.runtime.getManifest();
-  if (!manifest.optional_permissions?.includes("webRequest")) return;
+  if (!manifest.optional_host_permissions?.length) return;
   const granted = await chrome.permissions.getAll();
-  const permissions = access.permissions.filter((p) =>
-    granted.permissions?.includes(p),
-  );
   const origins = access.origins.filter((o) => granted.origins?.includes(o));
-  if (permissions.length || origins.length)
-    await chrome.permissions.remove({ permissions, origins });
+  if (origins.length) await chrome.permissions.remove({ origins });
 }
 
 async function forgetPairing() {

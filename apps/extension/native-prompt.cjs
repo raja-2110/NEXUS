@@ -91,7 +91,7 @@ async function check(popup, target, site, count) {
   const access = () => popup.evaluate(() => chrome.permissions.getAll());
   const off = async () => {
     const { permissions, origins } = await access();
-    assert(!permissions.includes("webRequest"));
+    assert(permissions.includes("webRequest"));
     assert(!origins.some((x) => x.includes("://*/") || x === "<all_urls>"));
   };
   await off();

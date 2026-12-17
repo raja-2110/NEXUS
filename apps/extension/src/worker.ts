@@ -123,21 +123,10 @@ function navigation(d: chrome.webRequest.WebResponseCacheDetails) {
 function redirect(d: chrome.webRequest.WebRedirectionResponseDetails) {
   if (d.tabId >= 0) record(d.redirectUrl, d.url);
 }
-function refreshListeners() {
-  if (!chrome.webRequest) throw Error("Browser access unavailable");
-  chrome.webRequest.onCompleted.removeListener(navigation);
-  chrome.webRequest.onBeforeRedirect.removeListener(redirect);
-  listen();
-}
-function listen() {
-  if (!chrome.webRequest) return;
-  if (!chrome.webRequest.onCompleted.hasListener(navigation))
-    chrome.webRequest.onCompleted.addListener(navigation, filter);
-  if (!chrome.webRequest.onBeforeRedirect.hasListener(redirect))
-    chrome.webRequest.onBeforeRedirect.addListener(redirect, filter);
-}
-listen();
-chrome.permissions.onAdded.addListener(refreshListeners);
+// Register at worker startup. Chrome controls site visibility via optional
+// host grants. The stored opt-in is checked separately before any queue write.
+chrome.webRequest.onCompleted.addListener(navigation, filter);
+chrome.webRequest.onBeforeRedirect.addListener(redirect, filter);
 chrome.permissions.onRemoved.addListener(
   () =>
     void serialized(async () => {
@@ -160,7 +149,6 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
         throw error;
       }
       await local.set({ enabled: true, queue: [], next: 0 });
-      refreshListeners();
       await sync();
     } else if (msg === "disable" || msg === "unlink") {
       await stop(msg);

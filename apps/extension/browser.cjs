@@ -87,10 +87,8 @@ async function main() {
     fs.cpSync(dist, fixture, { recursive: true });
     const file = path.join(fixture, "manifest.json");
     const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
-    manifest.permissions.push(...manifest.optional_permissions);
     manifest.host_permissions.push(...manifest.optional_host_permissions);
     delete manifest.optional_host_permissions;
-    delete manifest.optional_permissions;
     fs.writeFileSync(file, JSON.stringify(manifest));
     dist = fixture;
   }
@@ -122,7 +120,7 @@ async function main() {
         active: Boolean(enabled || token || queue?.length),
       };
     });
-    assert(!defaults.permissions.includes("webRequest"));
+    assert(defaults.permissions.includes("webRequest"));
     assert(
       !defaults.origins.some(
         (origin) => origin.includes("://*/") || origin === "<all_urls>",
