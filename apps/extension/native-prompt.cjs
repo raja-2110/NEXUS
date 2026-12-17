@@ -65,32 +65,24 @@ async function prompt(popup, approve) {
   await delay(1400);
   const found = words();
   const labels = found.map((w) => w.label);
-  console.log(
-    "Prompt labels",
-    labels.filter((w) => w.length > 2 && w.length < 18).join(" "),
-  );
+  const required = [
+    "nexus",
+    "browser",
+    "intelligence",
+    "requested",
+    "permissions",
+    "websites",
+  ];
   assert(
-    labels.includes("nexus") &&
-      (labels.includes("permissions") ||
-        labels.includes("permission") ||
-        labels.includes("websites")),
-    "Expected browser permission prompt",
+    required.every((label) => labels.includes(label)),
+    "Expected NEXUS site permission request",
   );
   if (!approve) {
     execFileSync("xdotool", ["key", "Escape"]);
     await popup.getByText(/Permission denied/).waitFor();
     return;
   }
-  const buttons = found.filter(
-    (w) =>
-      ["allow", "add", "accept"].includes(w.label) &&
-      found.some(
-        (other) =>
-          ["cancel", "deny", "block"].includes(other.label) &&
-          Math.abs(other.y - w.y) < 12 &&
-          Math.abs(other.x - w.x) < 320,
-      ),
-  );
+  const buttons = found.filter((w) => w.label === "allow");
   assert.equal(buttons.length, 1, "Expected one affirmative prompt button");
   const { x, y } = buttons[0];
   execFileSync("xdotool", ["mousemove", String(x), String(y), "click", "1"]);
