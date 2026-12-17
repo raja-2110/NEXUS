@@ -69,3 +69,51 @@ def test_refuses_unknown_source(tmp_path):
     with pytest.raises(ValueError):
         snapshot(source, destination)
     assert not destination.exists()
+
+
+def test_recovered_account_requires_fresh_credentials(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from . import main
+
+    monkeypatch.setattr(main.storage, "POSTGRES", False)
+    monkeypatch.delenv("NEXUS_REDIS_URL", raising=False)
+    monkeypatch.setenv("NEXUS_REGISTRATION", "open")
+    monkeypatch.setattr(main, "DB", tmp_path / "live.db")
+    main.limits.clear()
+    recovery = tmp_path / "restored.db"
+    login = {"email": "restore@example.org", "password": "fixture password"}
+    with TestClient(main.app, base_url="http://testserver/api/v1/") as live:
+        token = (
+            live.post("auth/register", json=login).raise_for_status().json()["token"]
+        )
+        old = {"Authorization": "Bearer " + token}
+        live.patch(
+            "preferences", headers=old, json={"network": True, "days": 7, "muted": True}
+        ).raise_for_status()
+        record = (
+            live.post(
+                "assessments",
+                headers=old,
+                json={"url": "https://example.org/private?secret=true"},
+            )
+            .raise_for_status()
+            .json()
+        )
+        pair = live.post("devices/code", headers=old).raise_for_status().json()
+        snapshot(main.DB, recovery)
+        live.get("preferences", headers=old).raise_for_status()
+    monkeypatch.setattr(main, "DB", recovery)
+    with TestClient(main.app, base_url="http://testserver/api/v1/") as restored:
+        assert restored.get("preferences", headers=old).status_code == 401
+        assert restored.post("devices/pair", json=pair).status_code == 401
+        session = (
+            restored.post("auth/login", json=login).raise_for_status().json()["token"]
+        )
+        headers = {"Authorization": "Bearer " + session}
+        settings = (
+            restored.get("preferences", headers=headers).raise_for_status().json()
+        )
+        assert not settings["network"] and settings["muted"] and settings["days"] == 7
+        saved = restored.post("exports", headers=headers).raise_for_status().json()
+        assert [r["id"] for r in saved] == [record["id"]]
+        assert saved[0]["target"] == "https://example.org"

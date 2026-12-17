@@ -56,12 +56,6 @@ jobs:
           SHOTS: ${{ runner.temp }}/screenshots
       - run: node apps/extension/browser.cjs --check-defaults
       - run: node apps/extension/browser.cjs --fixture-permissions
-      - name: Check the native Chromium permission dialog in a disposable virtual display
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends xdotool imagemagick tesseract-ocr tesseract-ocr-eng xvfb xauth
-          xvfb-run -a -s "-screen 0 1600x1000x24" node apps/extension/browser.cjs --native-permissions
       - uses: actions/upload-artifact@v4
         with:
           name: extension-${{ matrix.os }}
@@ -124,3 +118,29 @@ jobs:
           docker compose exec -T proxy cat /data/caddy/pki/authorities/local/root.crt > "$RUNNER_TEMP/hosted.crt"
           python -m scripts.check_stack "$RUNNER_TEMP/hosted.crt"
           test "$(docker compose exec -T redis redis-cli --scan --pattern 'nexus:limit:auth:*' | wc -l)" -ge 1
+
+  permissions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt
+          npm ci --prefix apps/dashboard
+          npm ci --prefix apps/extension
+          npm run build --prefix apps/dashboard
+          npm run build --prefix apps/extension
+      - run: npx playwright install chromium
+        working-directory: apps/extension
+      - name: Check the native Chromium permission dialog in a disposable virtual display
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xdotool imagemagick tesseract-ocr tesseract-ocr-eng xvfb xauth
+          xvfb-run -a -s "-screen 0 1600x1000x24" node apps/extension/browser.cjs --native-permissions

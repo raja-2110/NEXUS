@@ -1,4 +1,4 @@
-import { boundState, access, request, origin } from "./common";
+import { releaseAccess, boundState, access, request, origin } from "./common";
 type EventData = {
   id: string;
   kind: string;
@@ -12,14 +12,6 @@ function serialized(fn: () => Promise<void>) {
   const task = chain.then(fn);
   chain = task.catch(() => {});
   return task;
-}
-async function releaseAccess() {
-  const optional = chrome.runtime.getManifest().optional_permissions || [];
-  if (
-    optional.includes("webRequest") &&
-    (await chrome.permissions.contains(access))
-  )
-    await chrome.permissions.remove(access);
 }
 // Persist opt-out before network I/O. A suspended worker resumes it on the next alarm.
 async function flushStop(pending: "disable" | "unlink") {
@@ -52,7 +44,11 @@ async function stop(pending: "disable" | "unlink" = "disable") {
       pending === "unlink" ? null : ((await local.get("last")).last ?? null),
   });
   await chrome.action.setBadgeText({ text: "" });
-  if (token) await flushStop(pending);
+  try {
+    await releaseAccess();
+  } finally {
+    if (token) await flushStop(pending);
+  }
 }
 async function sync(event?: EventData) {
   const state = await boundState();
@@ -95,6 +91,8 @@ async function sync(event?: EventData) {
     });
     await chrome.action.setBadgeText({ text: "ON" });
   } catch (e) {
+    const current = await local.get(null);
+    if (!current.enabled || current.token !== state.token) return;
     const retry = Math.min((state.retry || 0) + 1, 6);
     await local.set({
       retry,
@@ -149,16 +147,17 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
         throw Error("Waiting for the previous opt-out to sync");
       if (!(await chrome.permissions.contains(access)))
         throw Error("Permission required");
-      await request("devices/self?enabled=true", "PATCH");
+      try {
+        await request("devices/self?enabled=true", "PATCH");
+      } catch (error) {
+        await releaseAccess();
+        throw error;
+      }
       await local.set({ enabled: true, queue: [], next: 0 });
       listen();
       await sync();
     } else if (msg === "disable" || msg === "unlink") {
-      try {
-        await stop(msg);
-      } finally {
-        await releaseAccess();
-      }
+      await stop(msg);
     } else await sync();
   })
     .then(() => reply({ ok: true }))

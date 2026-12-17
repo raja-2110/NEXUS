@@ -29,6 +29,10 @@ function boot(state, code = bundle) {
     action: { setBadgeText() {} },
     permissions: {
       contains: async () => true,
+      getAll: async () => ({
+        permissions: ["webRequest", "alarms"],
+        origins: ["http://*/*", "https://*/*", "http://127.0.0.1/*"],
+      }),
       remove: async () => true,
       onAdded: event(),
       onRemoved: event(),
@@ -251,4 +255,54 @@ test("hosted builds pin one HTTPS origin and discard old server credentials", as
   await send("sync");
   assert.equal(count, 1);
   assert.equal(state.offline, false);
+});
+
+for (const status of [401, 403])
+  test(
+    "remote revocation " + status + " drops the queue and optional access",
+    async () => {
+      const state = {
+        enabled: true,
+        token: "device",
+        queue: [{ id: "old", observed: new Date().toISOString() }],
+      };
+      const { chrome, env, send } = boot(state);
+      let removed;
+      chrome.permissions.remove = async (grants) => {
+        removed = structuredClone(grants);
+        return true;
+      };
+      env.fetch = async () => new Response("", { status });
+      await send("sync");
+      assert(!state.enabled && !state.queue?.length);
+      assert.equal(Boolean(state.token), status === 403);
+      assert.deepEqual(removed, {
+        permissions: ["webRequest"],
+        origins: ["http://*/*", "https://*/*"],
+      });
+    },
+  );
+test("a late revocation response cannot clear a newer pairing", async () => {
+  const state = { enabled: true, token: "old" };
+  const { env, send } = boot(state);
+  env.fetch = async () => {
+    state.token = "replacement";
+    state.enabled = false;
+    return new Response("", { status: 401 });
+  };
+  await send("sync");
+  assert.equal(state.token, "replacement");
+  assert.equal(state.enabled, false);
+});
+test("failed enable releases permissions and leaves monitoring off", async () => {
+  const state = { token: "device", enabled: false };
+  const { chrome, send } = boot(state);
+  let removed = false;
+  chrome.permissions.remove = async () => {
+    removed = true;
+    return true;
+  };
+  assert((await send("enable")).error);
+  assert.equal(state.enabled, false);
+  assert(removed);
 });

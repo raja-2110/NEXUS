@@ -14,20 +14,47 @@ function words() {
   const image = execFileSync("import", ["-window", "root", "png:-"], {
     maxBuffer: 8 * 1024 * 1024,
   });
-  const tsv = execFileSync(
-    "tesseract",
-    ["stdin", "stdout", "--psm", "11", "tsv"],
-    { input: image, encoding: "utf8" },
+  const enlarged = execFileSync(
+    "convert",
+    [
+      "png:-",
+      "-resize",
+      "250%",
+      "-colorspace",
+      "Gray",
+      "-sharpen",
+      "0x1",
+      "png:-",
+    ],
+    { input: image, maxBuffer: 16 * 1024 * 1024 },
   );
-  return tsv
-    .split("\n")
-    .map((line) => line.split("\t"))
-    .filter((r) => r[0] === "5" && r[11])
-    .map((r) => ({
-      label: r[11].toLowerCase().replace(/[^a-z]/g, ""),
-      x: Math.round(+r[6] + r[8] / 2),
-      y: Math.round(+r[7] + r[9] / 2),
-    }));
+  const found = [];
+  for (const mode of ["11", "6"]) {
+    const tsv = execFileSync(
+      "tesseract",
+      ["stdin", "stdout", "--psm", mode, "tsv"],
+      { input: enlarged, encoding: "utf8" },
+    );
+    for (const line of tsv.split("\n")) {
+      const r = line.split("\t");
+      if (r[0] !== "5" || !r[11]) continue;
+      const word = {
+        label: r[11].toLowerCase().replace(/[^a-z]/g, ""),
+        x: Math.round((+r[6] + r[8] / 2) / 2.5),
+        y: Math.round((+r[7] + r[9] / 2) / 2.5),
+      };
+      if (
+        !found.some(
+          (w) =>
+            w.label === word.label &&
+            Math.abs(w.x - word.x) < 10 &&
+            Math.abs(w.y - word.y) < 10,
+        )
+      )
+        found.push(word);
+    }
+  }
+  return found;
 }
 async function prompt(popup, approve) {
   isolatedDisplay();
@@ -54,8 +81,15 @@ async function prompt(popup, approve) {
     await popup.getByText(/Permission denied/).waitFor();
     return;
   }
-  const buttons = found.filter((w) =>
-    ["allow", "add", "accept"].includes(w.label),
+  const buttons = found.filter(
+    (w) =>
+      ["allow", "add", "accept"].includes(w.label) &&
+      found.some(
+        (other) =>
+          ["cancel", "deny", "block"].includes(other.label) &&
+          Math.abs(other.y - w.y) < 12 &&
+          Math.abs(other.x - w.x) < 320,
+      ),
   );
   assert.equal(buttons.length, 1, "Expected one affirmative prompt button");
   const { x, y } = buttons[0];
