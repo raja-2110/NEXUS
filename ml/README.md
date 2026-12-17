@@ -41,3 +41,7 @@ The flag applies the research threshold and has no effect on the scanner, monito
 ### Host-only ablation
 
 The research workflow also retrains a shallow forest using only host length, dot count, IP, lookalike and internationalized-name indicators. This checks dependence on link formatting without changing the validation rule. The previously examined external set is a regression check. A new untouched dataset is required before promotion. No candidate is enabled automatically.
+
+### Host structure experiment
+
+The lexical forest uses 16 host features, including character entropy, digit runs, label lengths and hostname indicators. It excludes scheme, path and query. It uses the original domain split, fits on training data only and selects its threshold on validation data. The previously inspected external dataset is a regression set. Projected precision at 1% prevalence is a sensitivity calculation using the measured true and false positive rates. It assumes those rates transfer and does not establish real-world accuracy. The experiment exports no deployable weights and cannot enable inference. Promotion requires new independent evidence.

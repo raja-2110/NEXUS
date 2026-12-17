@@ -59,3 +59,17 @@ def test_release_status():
             >= 0.9
         )
     assert "external" in research_metrics()["forest_precision"]
+
+
+def test_host_features_exclude_transport_path_and_query():
+    from .features import FEATURES
+    from .lexical import NAMES
+
+    rows = [
+        {"URL": "http://login-44.example.org/secret?value=1", "label": "0"},
+        {"URL": "https://login-44.example.org/other", "label": "0"},
+    ]
+    x = prepare(rows, extended=True)[0]
+    assert x.shape == (2, len(FEATURES) + len(NAMES))
+    assert np.array_equal(x[0, len(FEATURES) :], x[1, len(FEATURES) :])
+    assert x[0, len(FEATURES) + NAMES.index("entropy")] > 0

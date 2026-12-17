@@ -19,6 +19,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
+from .lexical import NAMES, lexical
 from .features import FEATURES, vector
 from apps.api.intelligence import analyze, suffix
 
@@ -48,7 +49,7 @@ def external(path):
             }
 
 
-def prepare(rows, groups=None, exclude=None):
+def prepare(rows, groups=None, exclude=None, *, extended=False):
     records = {}
     excluded = 0
     for row in rows:
@@ -74,6 +75,9 @@ def prepare(rows, groups=None, exclude=None):
             excluded += 1
             continue
         features = vector(url, host, parts, reasons)
+        if extended:
+            parsed = suffix(host)
+            features.extend(lexical(host, parsed.domain, parsed.suffix, reasons))
         bucket = int(hashlib.sha256(group.encode()).hexdigest(), 16) % 100
         records[key] = (
             features,
@@ -114,20 +118,23 @@ def score(y, p, threshold):
 
 def evaluate(rows, independent=None, export=False):
     groups = set()
-    x, y, rules, b, excluded = prepare(rows, groups)
+    x, y, rules, b, excluded = prepare(rows, groups, extended=True)
     train, val, test = b < 70, (b >= 70) & (b < 85), b >= 85
     if any(len(set(y[m])) < 2 for m in (train, val, test)):
         raise ValueError("Both labels required in each split")
     report = dict(
         version=sklearn.__version__,
         features=FEATURES,
+        lexical_features=NAMES,
         excluded=excluded,
         split_sizes=[int(m.sum()) for m in (train, val, test)],
         rules=score(y[test], rules[test], 0.5),
     )
     if independent is not None:
         held = set()
-        ext_x, ext_y, ext_rules, _, dropped = prepare(independent, held, groups)
+        ext_x, ext_y, ext_rules, _, dropped = prepare(
+            independent, held, groups, extended=True
+        )
         if groups & held or len(set(ext_y)) != 2:
             raise ValueError("Invalid external split")
         report["external"] = dict(
@@ -138,6 +145,8 @@ def evaluate(rows, independent=None, export=False):
             phishing=int(ext_y.sum()),
             rules=score(ext_y, ext_rules, 0.5),
         )
+    all_x = x
+    all_ext = ext_x if independent is not None else None
     for name, model in [
         (
             "logistic",
@@ -158,7 +167,25 @@ def evaluate(rows, independent=None, export=False):
                 ),
             ),
         ),
+        (
+            "lexical",
+            RandomForestClassifier(
+                n_estimators=120,
+                min_samples_leaf=10,
+                max_depth=16,
+                random_state=21,
+                n_jobs=2,
+            ),
+        ),
     ]:
+        cols = (
+            slice(len(FEATURES), None)
+            if name == "lexical"
+            else slice(None, len(FEATURES))
+        )
+        x = all_x[:, cols]
+        if all_ext is not None:
+            ext_x = all_ext[:, cols]
         model.fit(x[train], y[train])
         p = model.predict_proba(x[val])[:, 1]
         precision, recall, thresholds = metrics.precision_recall_curve(y[val], p)
@@ -203,8 +230,16 @@ def evaluate(rows, independent=None, export=False):
                 )
                 >= 0.9
             )
-            for name in ["logistic", "forest", "host_only"]
+            for name in ["logistic", "forest", "host_only", "lexical"]
         }
+        for name in report["precision_gate"]:
+            row = report["external"][name]
+            tn, fp, fn, tp = row["confusion_tn_fp_fn_tp"]
+            tpr = tp / (tp + fn)
+            fpr = fp / (fp + tn)
+            row["projected_precision_at_1pct"] = (
+                tpr / (tpr + 99 * fpr) if tpr + fpr else None
+            )
     return report
 
 
