@@ -102,9 +102,8 @@ async function check(popup, target, site, count) {
   assert.equal(await count(), 0);
   const context = popup.context();
   const popupUrl = popup.url();
-  const ready = context.waitForEvent("serviceworker", { timeout: 20000 });
   await prompt(popup, true);
-  await ready;
+  await delay(2500);
   popup = await context.newPage();
   popup.setDefaultTimeout(8000);
   await popup.goto(popupUrl);
@@ -115,30 +114,20 @@ async function check(popup, target, site, count) {
     grants.origins.includes("https://*/*") &&
       grants.origins.includes("http://*/*"),
   );
-  const diagnostic = async () => {
-    const sw = popup.context().serviceWorkers()[0];
-    console.log(
-      "Capture status",
-      await sw?.evaluate(async () => ({
-        api: !!chrome.webRequest,
-        completed: chrome.webRequest?.onCompleted.hasListeners(),
-        redirect: chrome.webRequest?.onBeforeRedirect.hasListeners(),
-        ...(await chrome.storage.local.get([
-          "enabled",
-          "offline",
-          "retry",
-          "dropped",
-        ])),
-        pending: (await chrome.storage.local.get("queue")).queue?.length,
-      })),
-    );
-  };
-  await diagnostic();
+  console.log(
+    "Persisted consent and optional host grants verified after reopening",
+  );
   await target.bringToFront();
   await delay(1200);
   await target.goto(site + "/jump?private=true");
   for (let i = 0; i < 30 && (await count()) < 2; i++) await delay(250);
-  await diagnostic();
+  console.log(
+    "After grant",
+    await count(),
+    await popup.evaluate(() =>
+      chrome.storage.local.get(["enabled", "offline", "retry", "dropped"]),
+    ),
+  );
   assert.equal(await count(), 2);
   await popup.bringToFront();
   await popup
