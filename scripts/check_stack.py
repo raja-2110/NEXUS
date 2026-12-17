@@ -3,6 +3,7 @@
 import json
 import ssl
 import sys
+import subprocess
 from uuid import uuid4
 
 import httpx
@@ -16,11 +17,32 @@ def check(root):
     ) as client:
         client.get("health").raise_for_status()
         login = dict(email=f"{uuid4()}@example.org", password=str(uuid4()))
+        mode = client.get("auth/registration").raise_for_status().json()["mode"]
+        if mode == "invite":
+            assert client.post("auth/register", json=login).status_code == 403
+            login["invitation"] = subprocess.check_output(
+                [
+                    "docker",
+                    "compose",
+                    "run",
+                    "--rm",
+                    "--no-deps",
+                    "-T",
+                    "migrate",
+                    "python",
+                    "-m",
+                    "apps.api.admin",
+                    "invite",
+                ],
+                text=True,
+            ).strip()
         token = (
             client.post("auth/register", json=login).raise_for_status().json()["token"]
         )
         client.headers["Authorization"] = "Bearer " + token
         try:
+            if mode == "invite":
+                assert client.post("auth/register", json=login).status_code == 403
             with connect(
                 "wss://localhost:9443/api/v1/stream", ssl=tls, proxy=None
             ) as ws:

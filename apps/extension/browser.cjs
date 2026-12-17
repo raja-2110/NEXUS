@@ -42,7 +42,13 @@ async function startApi() {
     {
       cwd: root,
       stdio: "inherit",
-      env: { ...process.env, NEXUS_DB: path.join(tmp, "test.db") },
+      env: {
+        ...process.env,
+        NEXUS_REGISTRATION: ui ? "invite" : "open",
+        NEXUS_STORAGE: "sqlite",
+        NEXUS_REDIS_URL: "",
+        NEXUS_DB: path.join(tmp, "test.db"),
+      },
     },
   );
   await until(() =>
@@ -126,6 +132,7 @@ async function main() {
     if (r.status() >= 400) console.log(r.status(), r.url());
   });
   await page.goto(home);
+  await page.getByRole("button", { name: "Create local account" }).waitFor();
   await button(page, "Check a URL without signing in");
   const outgoing = [];
   const recordRequest = (request) => outgoing.push(request.resourceType());
@@ -145,6 +152,22 @@ async function main() {
   await button(page, "Create local account");
   await page.getByLabel("Email").fill("demo@example.org");
   await page.getByLabel("Password").fill(require("node:crypto").randomUUID());
+  if (ui) {
+    const invitation = execFileSync(
+      child.spawnfile,
+      ["-m", "apps.api.admin", "invite"],
+      {
+        cwd: root,
+        env: {
+          ...process.env,
+          NEXUS_STORAGE: "sqlite",
+          NEXUS_DB: path.join(tmp, "test.db"),
+        },
+        encoding: "utf8",
+      },
+    ).trim();
+    await page.getByLabel("Invitation code").fill(invitation);
+  }
   await button(page, "Create account");
   await page.getByText("No assessments yet").waitFor();
   console.log("Registration and empty state passed");
@@ -352,6 +375,8 @@ async function main() {
   await wait(800);
   assert.equal(await count(), ui ? 2 : 3);
   await button(page, "Settings");
+  await button(page, "Sign out other sessions");
+  await page.getByText("Other sessions signed out · 0").waitFor();
   page.once("dialog", (d) => d.accept());
   await button(page, "Delete account and data");
   await page.getByText("Welcome back").waitFor();

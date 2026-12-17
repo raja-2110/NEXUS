@@ -59,6 +59,10 @@ def database(read=False):
 
 def init():
     if storage.POSTGRES:
+        if os.getenv("PGUSER") == "nexus_runtime":
+            with storage.postgres(read=True) as db:
+                db.execute("SELECT digest FROM invitations LIMIT 0")
+            return
         return storage.initialize()
     DB.parent.mkdir(exist_ok=True, parents=True)
     with database() as db:
@@ -69,6 +73,7 @@ def init():
 
 def cleanup(db):
     now = time.time()
+    db.execute("DELETE FROM invitations WHERE expires<=?", (now,))
     db.execute("DELETE FROM credentials WHERE expires<=?", (now,))
     db.execute(
         "DELETE FROM stream WHERE created < ? - 86400*(SELECT CASE WHEN days<7 THEN days ELSE 7 END FROM users WHERE id=stream.owner)",
@@ -405,7 +410,18 @@ device = authorized("device")
 either = authorized("session", "device")
 
 
+def registration_mode():
+    mode = os.getenv("NEXUS_REGISTRATION", "open" if not storage.POSTGRES else "invite")
+    return mode if mode in ("open", "invite") else "closed"
+
+
+@api.get("/auth/registration")
+def registration():
+    return {"mode": registration_mode()}
+
+
 class Login(BaseModel):
+    invitation: str = Field(default="", max_length=128)
     email: EmailStr
     password: str = Field(min_length=10, max_length=72)
 
@@ -416,8 +432,27 @@ def login(request: Request, data: Login):
     email = data.email.lower()
     password = hashlib.sha256(data.password.encode()).digest()
     if request.url.path.endswith("register"):
+        mode = registration_mode()
+        if mode == "closed":
+            raise HTTPException(403, "Registration is closed")
+        code = digest(data.invitation.strip())
+        if mode == "invite":
+            with database(read=True) as check:
+                if not check.execute(
+                    "SELECT 1 FROM invitations WHERE digest=? AND expires>?",
+                    (code, time.time()),
+                ).fetchone():
+                    raise HTTPException(403, "Invalid or expired invitation")
         hashed = bcrypt.hashpw(password, bcrypt.gensalt())
         with database() as db:
+            if (
+                mode == "invite"
+                and not db.execute(
+                    "DELETE FROM invitations WHERE digest=? AND expires>?",
+                    (code, time.time()),
+                ).rowcount
+            ):
+                raise HTTPException(403, "Invalid or expired invitation")
             row = db.execute(
                 "INSERT INTO users(email,password) VALUES(?,?) ON CONFLICT(email) DO NOTHING RETURNING id",
                 (email, hashed),
@@ -450,6 +485,16 @@ def rotate(request: Request, ctx=account):
         if request.url.path.endswith("refresh")
         else {"ok": True}
     )
+
+
+@api.delete("/auth/other-sessions")
+def revoke_others(ctx=account):
+    db, c = ctx
+    count = db.execute(
+        "DELETE FROM credentials WHERE owner=? AND kind='session' AND id<>?",
+        (c["owner"], c["id"]),
+    ).rowcount
+    return {"revoked": count}
 
 
 @api.post("/devices/code")

@@ -20,5 +20,6 @@ CREATE TABLE IF NOT EXISTS stream (
  seq INTEGER PRIMARY KEY AUTOINCREMENT, owner INTEGER, record TEXT, kind TEXT, created REAL
 );
 CREATE INDEX IF NOT EXISTS replay ON stream(owner,seq);
+CREATE TABLE IF NOT EXISTS invitations (digest TEXT PRIMARY KEY, expires REAL NOT NULL);
 PRAGMA user_version=1;
 COMMIT;

@@ -24,17 +24,37 @@ services:
       timeout: 3s
       retries: 20
     restart: unless-stopped
-  api:
-    build: .
+  migrate:
+    image: nexus-app:local
+    pull_policy: never
     depends_on:
       postgres: {condition: service_healthy}
-      redis: {condition: service_healthy}
+    command: ["python", "-m", "apps.api.admin", "migrate"]
+    networks: [private]
     environment:
       NEXUS_STORAGE: postgres
       PGHOST: postgres
       PGDATABASE: nexus
       PGUSER: nexus
       PGPASSWORD: ${NEXUS_PG_PASSWORD:?set a random database password}
+      NEXUS_APP_PASSWORD: ${NEXUS_APP_PASSWORD:?set a separate runtime password}
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+  api:
+    image: nexus-app:local
+    build: .
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      migrate: {condition: service_completed_successfully}
+    environment:
+      NEXUS_STORAGE: postgres
+      PGHOST: postgres
+      PGDATABASE: nexus
+      PGUSER: nexus_runtime
+      PGPASSWORD: ${NEXUS_APP_PASSWORD:?set a separate runtime password}
+      NEXUS_REGISTRATION: ${NEXUS_REGISTRATION:-invite}
       NEXUS_REDIS_URL: redis://redis:6379
       NEXUS_AI_ENABLED: ${NEXUS_AI_ENABLED:-0}
       NEXUS_AI_KEY: ${NEXUS_AI_KEY:-}

@@ -17,6 +17,7 @@ def client(tmp_path, monkeypatch):
         with psycopg.connect() as conn:
             conn.execute(f"CREATE SCHEMA {schema}")
         monkeypatch.setenv("NEXUS_TEST_SCHEMA", schema)
+    monkeypatch.setenv("NEXUS_REGISTRATION", "open")
     main.limits.clear()
     try:
         with TestClient(main.app, base_url="http://testserver/api/v1") as client:
@@ -448,3 +449,51 @@ def test_headers_rotation_and_duplicate_account(client):
     )
     assert client.post("auth/logout", headers=user).is_success
     assert client.get("preferences", headers=user).status_code == 401
+
+
+def test_admission(client, monkeypatch):
+    from .admin import invite
+
+    monkeypatch.setenv("NEXUS_REGISTRATION", "invite")
+    assert client.get("auth/registration").json()["mode"] == "invite"
+    payload = {"email": "new@example.org", "password": "fixture password"}
+    assert client.post("auth/register", json=payload).status_code == 403
+    with main.database() as db:
+        code = invite(db)
+        assert db.execute("SELECT digest FROM invitations").fetchone()[0] != code
+    payload["invitation"] = code
+    assert client.post("auth/register", json=payload).status_code == 201
+    assert client.post("auth/register", json=payload).status_code == 403
+    with main.database() as db:
+        payload["invitation"] = invite(db)
+    assert client.post("auth/register", json=payload).status_code == 409
+    payload["email"] = "second@example.org"
+    assert client.post("auth/register", json=payload).status_code == 201
+    with main.database() as db:
+        payload["invitation"] = invite(db)
+        db.execute("UPDATE invitations SET expires=0")
+    assert client.post("auth/register", json=payload).status_code == 403
+    for mode in ("closed", "typo"):
+        monkeypatch.setenv("NEXUS_REGISTRATION", mode)
+        assert client.post("auth/register", json=payload).status_code == 403
+        assert client.post("auth/login", json=payload).status_code == 200
+
+
+def test_other_sessions(client):
+    current = register(client, "session")
+    unrelated = register(client, "unrelated")
+    token = client.post(
+        "auth/login",
+        json={"email": "session@example.org", "password": "fixture password"},
+    ).json()["token"]
+    assert client.delete("auth/other-sessions", headers=current).json() == {
+        "revoked": 1
+    }
+    assert (
+        client.get(
+            "preferences", headers={"Authorization": "Bearer " + token}
+        ).status_code
+        == 401
+    )
+    for active in (current, unrelated):
+        assert client.get("preferences", headers=active).is_success

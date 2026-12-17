@@ -88,11 +88,14 @@ jobs:
           python-version: '3.12'
       - name: Exercise isolated PostgreSQL, Redis and local TLS deployment
         run: |
+          export NEXUS_APP_PASSWORD=$(openssl rand -hex 32)
           export NEXUS_PG_PASSWORD=$(openssl rand -hex 32)
           trap 'docker compose down -v' EXIT
           python -m pip install -r requirements.txt
-          docker compose up --build --wait --wait-timeout 120
-          docker compose exec -T api python -m pytest -q -p no:cacheprovider apps/api
+          docker compose build api
+          docker compose up --no-build --wait --wait-timeout 120
+          docker compose exec -T postgres psql -U nexus -Atc "SELECT NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole AND NOT has_schema_privilege(rolname,'public','CREATE') AND NOT has_table_privilege(rolname,'invitations','INSERT') FROM pg_roles WHERE rolname='nexus_runtime'" | grep -qx t
+          docker compose run --rm --no-deps -T migrate python -m pytest -q -p no:cacheprovider apps/api
           docker compose exec -T proxy cat /data/caddy/pki/authorities/local/root.crt > "$RUNNER_TEMP/root.crt"
           python -m scripts.check_stack "$RUNNER_TEMP/root.crt"
           test "$(docker compose exec -T redis redis-cli zcard nexus:limit:api)" -gt 0

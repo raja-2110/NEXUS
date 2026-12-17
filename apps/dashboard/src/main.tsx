@@ -108,6 +108,12 @@ function Brand() {
   );
 }
 function Login() {
+  const [mode, setMode] = useState("loading");
+  useEffect(() => {
+    api("auth/registration")
+      .then((r) => setMode(r.mode))
+      .catch(() => setMode("offline"));
+  }, []);
   const [quick, setQuick] = useState(false);
   const [newUser, setNew] = useState(false),
     [error, err] = useState(""),
@@ -180,19 +186,42 @@ function Login() {
               placeholder="10 characters or more"
             />
           </label>
+          {newUser && mode === "invite" && (
+            <label>
+              Invitation code
+              <input
+                name="invitation"
+                type="password"
+                required
+                maxLength={128}
+                autoComplete="off"
+                placeholder="One-time code from your administrator"
+              />
+            </label>
+          )}
+          {mode === "closed" && (
+            <p>Registration is closed. Existing users can sign in.</p>
+          )}
+          {mode === "offline" && (
+            <p role="alert">
+              Registration unavailable. Check the connection and reload.
+            </p>
+          )}
           {error && <p role="alert">{error}</p>}
           <button className="primary" disabled={busy}>
             {newUser ? "Create account" : "Sign in"} <ArrowRight />
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              setNew(!newUser);
-              err("");
-            }}
-          >
-            {newUser ? "Back to sign in" : "Create local account"}
-          </button>
+          {(mode === "open" || mode === "invite") && (
+            <button
+              type="button"
+              onClick={() => {
+                setNew(!newUser);
+                err("");
+              }}
+            >
+              {newUser ? "Back to sign in" : "Create local account"}
+            </button>
+          )}
           {!newUser && (
             <button
               className="link"
@@ -407,6 +436,7 @@ function App() {
       clearTimeout(timer);
     };
   }, [page, rev, search, paused, before, selected?.id]);
+  const [sessionNotice, setSessionNotice] = useState("");
   async function run(fn: () => Promise<void>) {
     setBusy(true);
     setError("");
@@ -972,6 +1002,28 @@ function App() {
                       />
                       Mute new high-risk alerts
                     </label>
+                    <h3>Dashboard sessions</h3>
+                    <p>
+                      Keep this session and all paired extensions connected.
+                    </p>
+                    <button
+                      disabled={busy}
+                      onClick={() =>
+                        run(async () => {
+                          setSessionNotice("");
+                          const result = await api(
+                            "auth/other-sessions",
+                            "DELETE",
+                          );
+                          setSessionNotice(
+                            "Other sessions signed out · " + result.revoked,
+                          );
+                        })
+                      }
+                    >
+                      Sign out other sessions
+                    </button>
+                    {sessionNotice && <p role="status">{sessionNotice}</p>}
                     <button
                       className="danger"
                       onClick={() => {
