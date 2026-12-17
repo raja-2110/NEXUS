@@ -80,7 +80,10 @@ async function main() {
     );
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const site = "http://127.0.0.1:" + server.address().port;
+  // The native test must navigate outside the required 127.0.0.1 host grant.
+  const site =
+    (native ? "http://localhost:" : "http://127.0.0.1:") +
+    server.address().port;
   // Headless runners cannot handle the native permission prompt.
   if (process.argv.includes("--fixture-permissions")) {
     const fixture = path.join(tmp, "extension");
@@ -163,6 +166,16 @@ async function main() {
     const count = async () =>
       (await invoke("events", user.token, undefined, "GET")).length;
     await require("./native-prompt.cjs").check(popup, target, site, count);
+    const received = await invoke("events", user.token, undefined, "GET");
+    assert.deepEqual(received.map((row) => row.kind).sort(), [
+      "navigation",
+      "redirect",
+    ]);
+    assert(
+      received.every(
+        (row) => row.target === site && (!row.origin || row.origin === site),
+      ),
+    );
     return;
   }
   const page = await context.newPage();

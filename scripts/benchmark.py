@@ -1,5 +1,6 @@
 """Repeatable local scan and persistence benchmark using an isolated database."""
 
+import os
 import statistics
 import tempfile
 import time
@@ -10,6 +11,8 @@ from apps.api import main
 
 
 def run():
+    if main.storage.POSTGRES or main.hosting.HOST or os.getenv("NEXUS_REDIS_URL"):
+        raise RuntimeError("Benchmark requires isolated local settings")
     with tempfile.TemporaryDirectory() as tmp:
         main.DB = Path(tmp) / "benchmark.db"
         with TestClient(main.app) as client:
