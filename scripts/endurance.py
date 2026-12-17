@@ -1,6 +1,7 @@
 """Exercise an isolated loopback API and WebSocket at 100 events/minute."""
 
 import argparse
+import os
 import json
 import socket
 import tempfile
@@ -88,7 +89,11 @@ def measure(client, port, count):
     )
 
 
-def run(count):
+def run(count, workload=measure):
+    if main.storage.POSTGRES or main.hosting.HOST or os.getenv("NEXUS_REDIS_URL"):
+        raise RuntimeError(
+            "Run this test in an isolated local environment without server settings"
+        )
     with tempfile.TemporaryDirectory() as tmp, socket.socket() as sock:
         main.DB = Path(tmp) / "load.db"
         sock.bind(("127.0.0.1", 0))
@@ -106,7 +111,7 @@ def run(count):
             with httpx.Client(
                 base_url=f"http://127.0.0.1:{port}/api/v1/", trust_env=False
             ) as client:
-                measure(client, port, count)
+                workload(client, port, count)
         finally:
             server.should_exit = True
             thread.join(10)

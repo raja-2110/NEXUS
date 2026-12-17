@@ -40,3 +40,9 @@ Run `python -m scripts.endurance` for 1,000 events at 100 per minute or use the 
 ## Rollback
 
 Stop the API, disable the extension and preserve the entire .local directory securely. Keep release directories separate. Return to the previous application directory and its matching pre-upgrade data, then load the previous extension build. Verify health and pair again if required. Restoring a backup can resurrect deleted records and credentials and discard newer activity. Never point the older legacy app at this database.
+
+## Reconnect and duplicate-delivery checks
+
+Use `python -m scripts.replay_soak --smoke` for two rounds or `python -m scripts.replay_soak --minutes 41` for the extended run. Use the local virtual environment without server settings. The script starts its own loopback service on a random port and creates three test accounts in a temporary database. Every three seconds each client submits five synthetic navigations twice, then reconnects from its last sequence. Each export must have the same ordered record IDs as that account's stream, the original event IDs exactly once and only that account's expected origin. The replay timer includes the original request, retry, reconnect and heartbeat. Timing excludes browser rendering.
+
+The dashboard asks for a snapshot watermark on first connection, then resumes from its last sequence. Clients can still request full replay with numeric zero. An expired or future cursor receives resync_required with the current watermark. Reload the HTTP snapshot on this message.

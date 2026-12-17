@@ -367,7 +367,7 @@ function App() {
       ws: WebSocket,
       retry: number,
       last = 0,
-      cursor = 0,
+      cursor: number | "latest" = "latest",
       attempts = 0;
     function connect() {
       ws = new WebSocket(streamAddress(location.origin));
@@ -375,13 +375,28 @@ function App() {
         ws.send(JSON.stringify({ token: sessionStorage.token, after: cursor }));
       ws.onmessage = (e) => {
         const msg = JSON.parse(e.data);
+        if (done) return;
         cursor = msg.seq;
+        if (msg.kind === "history_cleared" || msg.kind === "resync_required") {
+          setSelected(undefined);
+          setRows([]);
+          setAnswer(undefined);
+          setIds([]);
+          setBefore([]);
+          setCode("");
+          setPaused(false);
+        }
         last = Date.now();
         setLive(true);
         attempts = 0;
         if (msg.kind !== "heartbeat") refresh((v) => v + 1);
       };
-      ws.onclose = () => {
+      ws.onclose = (event) => {
+        if (done) return;
+        if (event.code === 1008) {
+          // Check the bearer session before discarding it on a policy closure.
+          void api("preferences").catch(() => {});
+        }
         setLive(false);
         if (!done)
           retry = window.setTimeout(
@@ -445,6 +460,7 @@ function App() {
       clearTimeout(timer);
     };
   }, [page, rev, search, paused, before, selected?.id]);
+  const [clearNotice, setClearNotice] = useState("");
   const [sessionNotice, setSessionNotice] = useState("");
   async function run(fn: () => Promise<void>) {
     setBusy(true);
@@ -1041,6 +1057,44 @@ function App() {
                       Sign out other sessions
                     </button>
                     {sessionNotice && <p role="status">{sessionNotice}</p>}
+                    <h3>Saved activity</h3>
+                    <p>
+                      Remove scans, visits, redirects and alerts. This also
+                      unlinks browsers, cancels pairing codes and signs out
+                      other dashboard sessions. Your account and preferences
+                      stay. Exports and backups remain separate.
+                    </p>
+                    <button
+                      className="danger"
+                      disabled={busy}
+                      onClick={() => {
+                        if (
+                          !confirm(
+                            "Clear all saved history and unlink every browser? This cannot be undone.",
+                          )
+                        )
+                          return;
+                        run(async () => {
+                          setClearNotice("");
+                          const response = await api("me/history", "DELETE");
+                          setCode("");
+                          setDevices([]);
+                          setRows([]);
+                          setSelected(undefined);
+                          setIds([]);
+                          setAnswer(undefined);
+                          setSessionNotice("");
+                          setClearNotice(
+                            "History cleared · Records removed: " +
+                              response.removed,
+                          );
+                        });
+                      }}
+                    >
+                      Clear history and unlink browsers
+                    </button>
+                    {clearNotice && <p role="status">{clearNotice}</p>}
+                    <h3>Delete account</h3>
                     <button
                       className="danger"
                       onClick={() => {

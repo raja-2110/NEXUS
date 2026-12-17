@@ -528,3 +528,83 @@ def test_hosted_boundaries(client, monkeypatch):
     ) as ws:
         ws.send_json({"token": user["Authorization"].split()[1], "after": 0})
         assert ws.receive_json()["kind"] == "heartbeat"
+
+
+def test_history_erasure_blocks_replay_and_preserves_settings(client):
+    owner = register(client, "erase")
+    other = register(client, "keep")
+    second = client.post(
+        "auth/login",
+        json={"email": "erase@example.org", "password": "fixture password"},
+    ).json()["token"]
+    settings = client.patch(
+        "preferences", headers=owner, json={"days": 7, "muted": True, "network": False}
+    ).json()
+    code = client.post("devices/code", headers=owner).json()
+    device = client.post("devices/pair", json=code).json()["token"]
+    dh = {"Authorization": "Bearer " + device}
+    client.patch("devices/self?enabled=true", headers=dh).raise_for_status()
+    pending = client.post("devices/code", headers=owner).json()
+    event = {
+        "kind": "navigation",
+        "url": "https://example.org",
+        "observed": datetime.now(UTC).isoformat(),
+        "id": str(uuid4()),
+    }
+    client.post("events/batch", headers=dh, json={"events": [event]}).raise_for_status()
+    for who in (owner, other):
+        client.post(
+            "assessments", headers=who, json={"url": "http://127.0.0.1"}
+        ).raise_for_status()
+    assert client.delete("me/history", headers=dh).status_code == 401
+    assert client.delete("me/history", headers=owner).json() == {"removed": 2}
+    assert (
+        client.post("events/batch", headers=dh, json={"events": [event]}).status_code
+        == 401
+    )
+    assert client.post("devices/pair", json=pending).status_code == 401
+    assert (
+        client.get(
+            "preferences", headers={"Authorization": "Bearer " + second}
+        ).status_code
+        == 401
+    )
+    assert client.get("preferences", headers=owner).json() == settings
+    assert client.post("exports", headers=owner).json() == []
+    assert len(client.post("exports", headers=other).json()) == 1
+    assert client.get("devices", headers=owner).json() == []
+    with client.websocket_connect("/api/v1/stream") as ws:
+        ws.send_json({"token": owner["Authorization"].split()[1], "after": 0})
+        msg = ws.receive_json()
+        assert msg["kind"] == "history_cleared" and msg["record"] is None
+        assert ws.receive_json()["kind"] == "heartbeat"
+
+
+def test_snapshot_stream_recovery(client):
+    from starlette.websockets import WebSocketDisconnect
+
+    user = register(client, "live")
+    token = user["Authorization"].split()[1]
+    for _ in range(3):
+        client.post(
+            "assessments", headers=user, json={"url": "https://example.org"}
+        ).raise_for_status()
+    latest = client.get("dashboard", headers=user).json()["cursor"]
+    for after, kind in [("latest", "snapshot"), (latest + 1, "resync_required")]:
+        with client.websocket_connect("/api/v1/stream") as ws:
+            ws.send_json({"token": token, "after": after})
+            assert ws.receive_json() == {"seq": latest, "kind": kind}
+            assert ws.receive_json() == {"seq": latest, "kind": "heartbeat"}
+    for invalid in (-1, True, "unrecognized", 2**64):
+        with client.websocket_connect("/api/v1/stream") as ws:
+            ws.send_json({"token": token, "after": invalid})
+            with pytest.raises(WebSocketDisconnect) as exc:
+                ws.receive_json()
+            assert exc.value.code == 1008
+    with client.websocket_connect("/api/v1/stream") as ws:
+        ws.send_json({"token": token, "after": latest})
+        assert ws.receive_json()["kind"] == "heartbeat"
+        client.post("auth/logout", headers=user).raise_for_status()
+        with pytest.raises(WebSocketDisconnect) as exc:
+            ws.receive_json()
+        assert exc.value.code == 1008

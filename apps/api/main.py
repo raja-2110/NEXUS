@@ -757,6 +757,18 @@ def export(ctx=account):
     ]
 
 
+@api.delete("/me/history")
+def clear_history(ctx=account):
+    """Keep the caller and preferences. Reject late uploads from revoked devices."""
+    db, c = ctx
+    owner = c["owner"]
+    removed = db.execute("DELETE FROM records WHERE owner=?", (owner,)).rowcount
+    db.execute("DELETE FROM stream WHERE owner=?", (owner,))
+    db.execute("DELETE FROM credentials WHERE owner=? AND id<>?", (owner, c["id"]))
+    publish(db, owner, "history_cleared")
+    return {"removed": removed}
+
+
 @api.delete("/me/data")
 def delete(ctx=account):
     db, c = ctx
@@ -849,6 +861,33 @@ def copilot(data: Query, ctx=account):
     return assistant.answer(items, question, total, data.external)
 
 
+def stream_start(token, after):
+    # A dashboard can rebuild from HTTP snapshots instead of replaying days of IDs.
+    if after != "latest" and (type(after) is not int or after < 0 or after > 2**63 - 1):
+        raise ValueError("Invalid cursor")
+    with database(read=True) as db:
+        user = identity(db, token, ["session"])["owner"]
+        bounds = db.execute(
+            "SELECT min(seq) lo,max(seq) hi FROM stream WHERE owner=?", (user,)
+        ).fetchone()
+        newest = bounds["hi"] or 0
+        if after == "latest":
+            return user, newest, "snapshot"
+        if after and (after > newest or after < bounds["lo"]):
+            return user, newest, "resync_required"
+        return user, after, None
+
+
+def stream_page(token, user, cursor):
+    with database(read=True) as db:
+        if identity(db, token, ["session"])["owner"] != user:
+            raise HTTPException(401)
+        return db.execute(
+            "SELECT seq,kind,record FROM stream WHERE owner=? AND seq>? ORDER BY seq LIMIT 100",
+            (user, cursor),
+        ).fetchall()
+
+
 @api.websocket("/stream")
 async def stream(ws: WebSocket):
     if hosting.HOST and ws.headers.get("origin") != "https://" + hosting.HOST:
@@ -857,26 +896,22 @@ async def stream(ws: WebSocket):
     await ws.accept()
     try:
         data = await asyncio.wait_for(ws.receive_json(), 5)
-        cursor = int(data["after"])
-        with database(read=True) as db:
-            user = identity(db, data["token"], ["session"])["owner"]
-            earliest = db.execute(
-                "SELECT min(seq) FROM stream WHERE owner=?", (user,)
-            ).fetchone()[0]
-        if cursor and (not earliest or cursor < earliest):
-            await ws.send_json({"kind": "resync_required", "seq": 0})
-            cursor = 0
+        token = data["token"]
+        if not isinstance(token, str) or len(token) > 128:
+            raise ValueError("Invalid token")
+        user, cursor, status = await asyncio.to_thread(
+            stream_start, token, data["after"]
+        )
+        if status:
+            await ws.send_json({"kind": status, "seq": cursor})
         while True:
-            with database(read=True) as db:
-                identity(db, data["token"], ["session"])
-                rows = db.execute(
-                    "SELECT seq,kind,record FROM stream WHERE owner=? AND seq>? ORDER BY seq LIMIT 100",
-                    (user, cursor),
-                ).fetchall()
+            rows = await asyncio.to_thread(stream_page, token, user, cursor)
             for row in rows:
                 await ws.send_json(dict(row))
                 cursor = row["seq"]
             await ws.send_json({"kind": "heartbeat", "seq": cursor})
+            if len(rows) == 100:
+                continue
             await asyncio.sleep(0.7)
             try:
                 await asyncio.wait_for(ws.receive_text(), 0.1)

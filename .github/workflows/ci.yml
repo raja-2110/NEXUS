@@ -31,6 +31,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           .venv/bin/python -m pytest -q apps/api
+          .venv/bin/python -m scripts.replay_soak --smoke
           npm run build --prefix apps/dashboard
           npm test --prefix apps/dashboard
           npm run build --prefix apps/extension

@@ -89,3 +89,7 @@ For a consented question with selected records and available advice, the server 
 ## Release candidate
 
 Open [GitHub Actions](https://github.com/raja-2110/NEXUS/actions/workflows/ci.yml) and choose a successful run on blueprint-v1. Download the NEXUS-RC artifact for your platform, unpack the outer artifact and verify the inner ZIP against its SHA-256 file. Extract that ZIP into an empty directory. The build includes dashboard and extension assets. It excludes local databases, browser profiles, credentials and the older applications. See the [release checklist](docs/release.md) for installation, checks and rollback.
+
+### Remove activity without closing your account
+
+In **Settings**, choose **Clear history and unlink browsers** and confirm. This deletes saved scans, events, alerts and their replay entries. It cancels unused pairing codes, revokes paired device tokens and signs out other dashboard sessions. A disconnected extension cannot submit its old queue when it reconnects. Pair again to resume monitoring. Your account and preferences remain. Local exports, backup copies and information already sent to providers are outside this operation.

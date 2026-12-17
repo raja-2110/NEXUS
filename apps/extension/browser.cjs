@@ -378,6 +378,15 @@ async function main() {
   await button(page, "Sign out other sessions");
   await page.getByText("Other sessions signed out · 0").waitFor();
   page.once("dialog", (d) => d.accept());
+  await button(page, "Clear history and unlink browsers");
+  await page
+    .getByText("History cleared · Records removed: " + (ui ? 3 : 4))
+    .waitFor();
+  assert.equal(await count(), 0);
+  await button(page, "Overview");
+  await page.getByText("No assessments yet").waitFor();
+  await button(page, "Settings");
+  page.once("dialog", (d) => d.accept());
   await button(page, "Delete account and data");
   await page.getByText("Welcome back").waitFor();
   console.log(
