@@ -107,6 +107,10 @@ function Brand() {
     </div>
   );
 }
+const hosted = !["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
+const signupLabel = hosted
+  ? "Create workspace account"
+  : "Create local account";
 function Login() {
   const [mode, setMode] = useState("loading");
   useEffect(() => {
@@ -151,18 +155,23 @@ function Login() {
           each alert.
         </p>
         <div className="row">
-          <LockKeyhole /> Local storage · Monitoring off by default
+          <LockKeyhole /> {hosted ? location.hostname : "Local storage"} ·
+          Monitoring off by default
         </div>
       </section>
       {quick ? (
         <QuickCheck back={() => setQuick(false)} />
       ) : (
         <form className="panel" onSubmit={submit}>
-          <h2>{newUser ? "Create local account" : "Welcome back"}</h2>
+          <h2>{newUser ? signupLabel : "Welcome back"}</h2>
           <p>
             {newUser
-              ? "History stays on this computer for up to 30 days."
-              : "Sign in to your local workspace."}
+              ? hosted
+                ? "This server retains your history for up to 30 days."
+                : "History stays on this computer for up to 30 days."
+              : hosted
+                ? "Sign in to this workspace."
+                : "Sign in to your local workspace."}
           </p>
           <label>
             Email
@@ -219,7 +228,7 @@ function Login() {
                 err("");
               }}
             >
-              {newUser ? "Back to sign in" : "Create local account"}
+              {newUser ? "Back to sign in" : signupLabel}
             </button>
           )}
           {!newUser && (
@@ -465,21 +474,29 @@ function App() {
     });
   }
   const scanner = (
-    <form onSubmit={scan} className="scan">
-      <Globe2 />
-      <input
-        aria-label="URL"
-        name="url"
-        type="url"
-        required
-        maxLength={4096}
-        placeholder="https://example.com"
-      />
-      <button disabled={busy} className="primary">
-        <ScanLine />
-        {busy ? "Working…" : "Scan URL"}
-      </button>
-    </form>
+    <>
+      {hosted && (
+        <p>
+          Scanning sends the full URL to {location.hostname}. Remove private
+          paths, passwords and access tokens first.
+        </p>
+      )}
+      <form onSubmit={scan} className="scan">
+        <Globe2 />
+        <input
+          aria-label="URL"
+          name="url"
+          type="url"
+          required
+          maxLength={4096}
+          placeholder="https://example.com"
+        />
+        <button disabled={busy} className="primary">
+          <ScanLine />
+          {busy ? "Working…" : "Scan URL"}
+        </button>
+      </form>
+    </>
   );
   function list(items: Item[]) {
     return items.length ? (
@@ -660,7 +677,7 @@ function App() {
                 <section className="panel">
                   <h2>Inspect a link</h2>
                   <p>
-                    Local rules inspect the full URL. Only the origin and
+                    The server checks the full URL. Only the origin and
                     indicators are retained. No page is visited.
                   </p>
                   {scanner}
@@ -671,7 +688,7 @@ function App() {
                         Selected checks disclose the hostname to DNS and the TLS
                         endpoint or the registered domain to RDAP. Reputation
                         downloads HaGeZi TIF Mini from GitHub and checks the
-                        hostname locally.
+                        hostname on the server.
                       </p>
                       {["dns", "tls", "rdap", "reputation"].map((s) => (
                         <label key={s}>
@@ -910,7 +927,7 @@ function App() {
               )}
               {page === 6 && (
                 <section className="panel">
-                  <h2>Local diagnostics</h2>
+                  <h2>{hosted ? "Server diagnostics" : "Local diagnostics"}</h2>
                   <p>
                     Network checks are{" "}
                     {prefs.network ? "available by request" : "disabled"}.

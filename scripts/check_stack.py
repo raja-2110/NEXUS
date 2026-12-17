@@ -1,6 +1,7 @@
 """Run against a disposable Compose test project, with Caddy's public root."""
 
 import json
+import os
 import ssl
 import sys
 import subprocess
@@ -12,10 +13,15 @@ from websockets.sync.client import connect
 
 def check(root):
     tls = ssl.create_default_context(cafile=root)
+    host = os.getenv("NEXUS_PUBLIC_HOST", "localhost:9443")
     with httpx.Client(
-        base_url="https://localhost:9443/api/v1/", verify=tls, trust_env=False
+        base_url=f"https://{host}/api/v1/", verify=tls, trust_env=False
     ) as client:
-        client.get("health").raise_for_status()
+        health = client.get("health").raise_for_status()
+        if "NEXUS_PUBLIC_HOST" in os.environ:
+            assert "strict-transport-security" in health.headers
+            assert client.get(f"https://{host}/openapi.json").status_code == 404
+            assert client.get("auth/registration").json()["mode"] == "invite"
         login = dict(email=f"{uuid4()}@example.org", password=str(uuid4()))
         mode = client.get("auth/registration").raise_for_status().json()["mode"]
         if mode == "invite":
@@ -44,7 +50,10 @@ def check(root):
             if mode == "invite":
                 assert client.post("auth/register", json=login).status_code == 403
             with connect(
-                "wss://localhost:9443/api/v1/stream", ssl=tls, proxy=None
+                f"wss://{host}/api/v1/stream",
+                origin=f"https://{host}",
+                ssl=tls,
+                proxy=None,
             ) as ws:
                 ws.send(json.dumps({"token": token, "after": 0}))
                 scan = (

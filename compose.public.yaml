@@ -1,0 +1,16 @@
+# Requires Docker Compose 2.24.4 or newer.
+services:
+  api:
+    ports: !reset []
+    environment:
+      NEXUS_PUBLIC_HOST: ${NEXUS_PUBLIC_HOST:?set a DNS hostname}
+      NEXUS_REGISTRATION: invite
+  proxy:
+    ports: !override ["80:80", "443:443"]
+    environment:
+      NEXUS_PUBLIC_HOST: ${NEXUS_PUBLIC_HOST:?set a DNS hostname}
+    volumes:
+      - ./Caddyfile.public:/etc/caddy/Caddyfile:ro
+      - public_certificates:/data
+volumes:
+  public_certificates:

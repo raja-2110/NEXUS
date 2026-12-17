@@ -497,3 +497,34 @@ def test_other_sessions(client):
     )
     for active in (current, unrelated):
         assert client.get("preferences", headers=active).is_success
+
+
+def test_hosted_boundaries(client, monkeypatch):
+    from . import hosting
+    from starlette.websockets import WebSocketDisconnect
+
+    for name in (
+        "*.example.org",
+        "http://example.org",
+        "example.org/path",
+        "host.local",
+        "127.0.0.1",
+        "host:443",
+        "bad\nname.org",
+    ):
+        with pytest.raises(ValueError):
+            hosting.validate(name)
+    assert hosting.client_bucket("192.0.2.1") != hosting.client_bucket("192.0.2.2")
+    assert hosting.client_bucket("2001:db8::1") == hosting.client_bucket("2001:db8::2")
+    user = register(client, "hosted")
+    monkeypatch.setattr(hosting, "HOST", hosting.validate("nexus.example.org"))
+    assert client.get("auth/registration").json()["mode"] == "closed"
+    for origin in ("null", "https://other.example.org", "http://nexus.example.org"):
+        with pytest.raises(WebSocketDisconnect):
+            with client.websocket_connect("/api/v1/stream", headers={"origin": origin}):
+                pytest.fail("unexpected origin accepted")
+    with client.websocket_connect(
+        "/api/v1/stream", headers={"origin": "https://nexus.example.org"}
+    ) as ws:
+        ws.send_json({"token": user["Authorization"].split()[1], "after": 0})
+        assert ws.receive_json()["kind"] == "heartbeat"

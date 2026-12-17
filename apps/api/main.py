@@ -6,7 +6,7 @@ import json
 import os
 import secrets
 import sqlite3
-from . import storage
+from . import storage, hosting
 import time
 from collections import defaultdict, deque
 from contextlib import contextmanager, asynccontextmanager
@@ -298,9 +298,16 @@ async def lifespan(app):
     await asyncio.gather(app.state.worker, return_exceptions=True)
 
 
-app = FastAPI(title="NEXUS", lifespan=lifespan)
+app = FastAPI(
+    title="NEXUS",
+    lifespan=lifespan,
+    openapi_url=None if hosting.HOST else "/openapi.json",
+)
 app.add_middleware(
-    TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"]
+    TrustedHostMiddleware,
+    allowed_hosts=[hosting.HOST, "127.0.0.1"]
+    if hosting.HOST
+    else ["127.0.0.1", "localhost", "testserver"],
 )
 api = APIRouter(prefix="/api/v1")
 limits = defaultdict(deque)
@@ -322,6 +329,8 @@ async def security(request: Request, call_next):
             else "api"
         )
         limit = 30 if key == "auth" else 600
+        if hosting.HOST:
+            key += ":" + hosting.client_bucket(request.headers.get("x-nexus-peer", ""))
         if app.state.limiter is not None:
             from redis.exceptions import RedisError
 
@@ -412,6 +421,8 @@ either = authorized("session", "device")
 
 def registration_mode():
     mode = os.getenv("NEXUS_REGISTRATION", "open" if not storage.POSTGRES else "invite")
+    if hosting.HOST and mode == "open":
+        return "closed"
     return mode if mode in ("open", "invite") else "closed"
 
 
@@ -840,6 +851,9 @@ def copilot(data: Query, ctx=account):
 
 @api.websocket("/stream")
 async def stream(ws: WebSocket):
+    if hosting.HOST and ws.headers.get("origin") != "https://" + hosting.HOST:
+        await ws.close(code=1008)
+        return
     await ws.accept()
     try:
         data = await asyncio.wait_for(ws.receive_json(), 5)

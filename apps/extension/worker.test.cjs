@@ -4,7 +4,7 @@ const test = require("node:test"),
   fs = require("node:fs");
 const bundle = fs.readFileSync("dist/worker.js", "utf8");
 const manifest = require("./dist/manifest.json");
-function boot(state) {
+function boot(state, code = bundle) {
   const event = () => ({
     addListener(fn) {
       this.fire = fn;
@@ -46,7 +46,7 @@ function boot(state) {
       throw Error("offline");
     },
   };
-  vm.runInNewContext(bundle, env);
+  vm.runInNewContext(code, env);
   const send = (msg) =>
     new Promise((resolve) => chrome.runtime.onMessage.fire(msg, null, resolve));
   return { env, chrome, send };
@@ -206,3 +206,49 @@ for (const paired of [false, true])
       assert.equal(requests.length, paired ? 2 : 0);
     },
   );
+
+test("hosted builds pin one HTTPS origin and discard old server credentials", async () => {
+  const build = require("./hosted.cjs");
+  for (const bad of [
+    "*.example.org",
+    "http://example.org",
+    "user@host.test",
+    "example.org/path",
+    "127.0.0.1",
+    "host.local",
+  ])
+    assert.throws(() => build(bad));
+  const out = build("nexus.example.org");
+  const hostedManifest = require(out + "/manifest.json");
+  assert.deepEqual(hostedManifest.host_permissions, [
+    "https://nexus.example.org/*",
+  ]);
+  const state = {
+    token: "old",
+    enabled: true,
+    queue: [{ url: "https://example.org" }],
+  };
+  const { env, send } = boot(
+    state,
+    fs.readFileSync(out + "/worker.js", "utf8"),
+  );
+  let count = 0;
+  env.fetch = async (url, options) => {
+    count++;
+    assert.equal(url, "https://nexus.example.org/api/v1/devices/self");
+    assert.equal(options.redirect, "error");
+    assert.equal(options.headers.Authorization, "Bearer new");
+    return { ok: true, json: async () => ({ monitoring: true }) };
+  };
+  await send("sync");
+  assert.deepEqual(state, {});
+  assert.equal(count, 0);
+  Object.assign(state, {
+    token: "new",
+    server: "https://nexus.example.org",
+    enabled: true,
+  });
+  await send("sync");
+  assert.equal(count, 1);
+  assert.equal(state.offline, false);
+});

@@ -1,5 +1,5 @@
 import { quickCheck } from "../../shared/quick";
-import { home, origin, access, request } from "./common";
+import { boundState, home, origin, access, request } from "./common";
 const el = (name: string) => document.getElementById(name)!;
 const text = (name: string, value: string) => (el(name).textContent = value);
 let tab: chrome.tabs.Tab,
@@ -20,7 +20,8 @@ async function worker(msg: string) {
   if (res?.error) throw Error(res.error);
 }
 async function render(check = true) {
-  const state = await chrome.storage.local.get(null);
+  const state = await boundState();
+  text("server", "Workspace · " + home);
   for (const name of ["toggle", "scan", "summary", "unlink", "queue", "result"])
     el(name).hidden = false;
   enabled = !!state.enabled;
@@ -69,7 +70,9 @@ async function render(check = true) {
       el("toggle").hidden = false;
       text(
         "privacy",
-        "Optional monitoring observes normal HTTP(S) navigation and redirects across sites. Only origins, times and event IDs are sent locally. History lasts " +
+        "Optional monitoring observes normal HTTP(S) navigation and redirects across sites. Only origins, times and event IDs are sent to " +
+          home +
+          ". History lasts " +
           days +
           " days. No incognito or page text.",
       );
@@ -95,7 +98,7 @@ action("connect", async () => {
   const { token } = await request("devices/pair", "POST", {
     code: (el("code") as HTMLInputElement).value,
   });
-  await chrome.storage.local.set({ token, enabled: false });
+  await chrome.storage.local.set({ token, server: home, enabled: false });
   await render();
 });
 action("toggle", async () => {

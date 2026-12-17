@@ -1,4 +1,14 @@
-export const home = "http://127.0.0.1:8765";
+declare const NEXUS_HOME: string;
+const localHome = "http://127.0.0.1:8765";
+export const home = typeof NEXUS_HOME === "undefined" ? localHome : NEXUS_HOME;
+export async function boundState() {
+  const state = await chrome.storage.local.get(null);
+  if (state.token && (state.server || localHome) !== home) {
+    await chrome.storage.local.clear();
+    return {};
+  }
+  return state;
+}
 export const access = {
   permissions: ["webRequest" as const],
   origins: ["http://*/*", "https://*/*"],
@@ -12,9 +22,11 @@ export function origin(url?: string) {
   return "";
 }
 export async function request(path: string, method = "GET", body?: unknown) {
-  const { token } = await chrome.storage.local.get("token");
+  const { token } = await boundState();
   const r = await fetch(home + "/api/v1/" + path, {
     method,
+    redirect: "error",
+    credentials: "omit",
     headers: {
       Authorization: "Bearer " + (token || ""),
       "Content-Type": "application/json",

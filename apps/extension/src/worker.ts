@@ -1,4 +1,4 @@
-import { access, request, origin } from "./common";
+import { boundState, access, request, origin } from "./common";
 type EventData = {
   id: string;
   kind: string;
@@ -55,7 +55,7 @@ async function stop(pending: "disable" | "unlink" = "disable") {
   if (token) await flushStop(pending);
 }
 async function sync(event?: EventData) {
-  const state = await local.get(null);
+  const state = await boundState();
   if (!state.token) return;
   if (state.pendingStop) {
     if (!event) await flushStop(state.pendingStop);

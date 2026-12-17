@@ -8,6 +8,8 @@ A local browser security companion. Inspect a URL, review the evidence behind a 
 
 ## Optional Docker deployment
 
+For a dedicated server, see the [invitation-only HTTPS deployment guide](docs/hosted.md). Hosted installations require a domain-specific extension build.
+
 See the [Compose guide](docs/compose.md) for PostgreSQL, Redis, loopback HTTPS and backup verification. This mode starts with a separate database and requires a one-time invitation for each new account. Existing Docker installations need a separate runtime password before upgrading. See the guide for both steps.
 
 ## Run on Windows

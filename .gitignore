@@ -21,3 +21,5 @@ backend/wheelhouse/*.whl
 
 /nexus-root.crt
 *.dump
+
+dist-hosted/

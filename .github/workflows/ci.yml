@@ -100,3 +100,20 @@ jobs:
           python -m scripts.check_stack "$RUNNER_TEMP/root.crt"
           test "$(docker compose exec -T redis redis-cli zcard nexus:limit:api)" -gt 0
           bash scripts/backup.sh "$RUNNER_TEMP/snapshot.dump"
+      - name: Verify hosted TLS and stream on a reserved test domain
+        run: |
+          set -eu
+          export NEXUS_PUBLIC_HOST=nexus.example.test
+          export NEXUS_APP_PASSWORD=$(openssl rand -hex 32)
+          export NEXUS_PG_PASSWORD=$(openssl rand -hex 32)
+          export COMPOSE_FILE=compose.yaml:compose.public.yaml
+          export COMPOSE_PROJECT_NAME=nexushosted
+          trap 'docker compose down -v' EXIT
+          echo '127.0.0.1 nexus.example.test' | sudo tee -a /etc/hosts
+          docker compose config --format json | python -c 'import json,sys; s=json.load(sys.stdin)["services"]; assert {k for k,v in s.items() if v.get("ports")}=={"proxy"}'
+          docker run --rm -e NEXUS_PUBLIC_HOST -v "$PWD/Caddyfile.public:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
+          sed -i '1a\    tls internal' Caddyfile.public
+          docker compose up --no-build --wait --wait-timeout 120
+          docker compose exec -T proxy cat /data/caddy/pki/authorities/local/root.crt > "$RUNNER_TEMP/hosted.crt"
+          python -m scripts.check_stack "$RUNNER_TEMP/hosted.crt"
+          test "$(docker compose exec -T redis redis-cli --scan --pattern 'nexus:limit:auth:*' | wc -l)" -ge 1

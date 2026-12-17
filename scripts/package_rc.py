@@ -33,6 +33,8 @@ def package():
         "requirements.txt",
         "requirements-server.txt",
         "compose.yaml",
+        "compose.public.yaml",
+        "Caddyfile.public",
         "Dockerfile",
         ".dockerignore",
         "Caddyfile",
