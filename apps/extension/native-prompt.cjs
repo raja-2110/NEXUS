@@ -108,8 +108,30 @@ async function check(popup, target, site, count) {
     grants.origins.includes("https://*/*") &&
       grants.origins.includes("http://*/*"),
   );
+  const diagnostic = async () => {
+    const sw = popup.context().serviceWorkers()[0];
+    console.log(
+      "Capture status",
+      await sw?.evaluate(async () => ({
+        api: !!chrome.webRequest,
+        completed: chrome.webRequest?.onCompleted.hasListeners(),
+        redirect: chrome.webRequest?.onBeforeRedirect.hasListeners(),
+        ...(await chrome.storage.local.get([
+          "enabled",
+          "offline",
+          "retry",
+          "dropped",
+        ])),
+        pending: (await chrome.storage.local.get("queue")).queue?.length,
+      })),
+    );
+  };
+  await diagnostic();
+  await target.bringToFront();
+  await delay(1200);
   await target.goto(site + "/jump?private=true");
   for (let i = 0; i < 30 && (await count()) < 2; i++) await delay(250);
+  await diagnostic();
   assert.equal(await count(), 2);
   await popup.bringToFront();
   await popup
