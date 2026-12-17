@@ -103,7 +103,7 @@ async function main() {
     args: ui
       ? []
       : [
-          "--disable-extensions-except=" + dist,
+          ...(native ? [] : ["--disable-extensions-except=" + dist]),
           "--load-extension=" + dist,
           ...(native ? ["--window-size=1330,840", "--disable-gpu"] : []),
         ],
