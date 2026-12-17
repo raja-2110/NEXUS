@@ -113,6 +113,9 @@ jobs:
           echo '127.0.0.1 nexus.example.test' | sudo tee -a /etc/hosts
           docker compose config --format json | python -c 'import json,sys; s=json.load(sys.stdin)["services"]; assert {k for k,v in s.items() if v.get("ports")}=={"proxy"}'
           docker run --rm -e NEXUS_PUBLIC_HOST -v "$PWD/Caddyfile.public:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
+          # Use an unprivileged loopback port on shared CI runners.
+          sed -i 's/"80:80", "443:443"/"127.0.0.1:18443:443"/' compose.public.yaml
+          export NEXUS_TEST_PORT=18443
           sed -i '1a\    tls internal' Caddyfile.public
           docker compose up --no-build --wait --wait-timeout 120
           docker compose exec -T proxy cat /data/caddy/pki/authorities/local/root.crt > "$RUNNER_TEMP/hosted.crt"

@@ -9,6 +9,9 @@ function boot(state, code = bundle) {
     addListener(fn) {
       this.fire = fn;
     },
+    removeListener() {
+      this.fire = undefined;
+    },
     hasListener() {
       return false;
     },

@@ -14,6 +14,9 @@ from websockets.sync.client import connect
 def check(root):
     tls = ssl.create_default_context(cafile=root)
     host = os.getenv("NEXUS_PUBLIC_HOST", "localhost:9443")
+    origin = f"https://{host}"
+    if os.getenv("NEXUS_TEST_PORT"):
+        host += ":" + str(int(os.environ["NEXUS_TEST_PORT"]))
     with httpx.Client(
         base_url=f"https://{host}/api/v1/", verify=tls, trust_env=False
     ) as client:
@@ -51,7 +54,7 @@ def check(root):
                 assert client.post("auth/register", json=login).status_code == 403
             with connect(
                 f"wss://{host}/api/v1/stream",
-                origin=f"https://{host}",
+                origin=origin,
                 ssl=tls,
                 proxy=None,
             ) as ws:

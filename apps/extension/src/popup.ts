@@ -74,7 +74,7 @@ async function render(check = true) {
           home +
           ". History lasts " +
           days +
-          " days. No incognito or page text. Enabling monitoring restarts NEXUS. Reopen the popup to check its status.",
+          " days. No incognito or page text.",
       );
       if (enabled && !(await chrome.permissions.contains(access))) {
         await worker("disable");

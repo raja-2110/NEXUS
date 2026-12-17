@@ -101,12 +101,7 @@ async function check(popup, target, site, count) {
   await delay(800);
   assert.equal(await count(), 0);
   const context = popup.context();
-  const popupUrl = popup.url();
   await prompt(popup, true);
-  await delay(2500);
-  popup = await context.newPage();
-  popup.setDefaultTimeout(8000);
-  await popup.goto(popupUrl);
   await popup.getByText("Monitoring on", { exact: true }).waitFor();
   const grants = await access();
   assert(grants.permissions.includes("webRequest"));
@@ -114,9 +109,8 @@ async function check(popup, target, site, count) {
     grants.origins.includes("https://*/*") &&
       grants.origins.includes("http://*/*"),
   );
-  console.log(
-    "Persisted consent and optional host grants verified after reopening",
-  );
+  console.log("Verified optional site grants after approval");
+  target = await context.newPage();
   await target.bringToFront();
   await delay(1200);
   await target.goto(site + "/jump?private=true");

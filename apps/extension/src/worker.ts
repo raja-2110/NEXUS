@@ -123,6 +123,12 @@ function navigation(d: chrome.webRequest.WebResponseCacheDetails) {
 function redirect(d: chrome.webRequest.WebRedirectionResponseDetails) {
   if (d.tabId >= 0) record(d.redirectUrl, d.url);
 }
+function refreshListeners() {
+  if (!chrome.webRequest) throw Error("Browser access unavailable");
+  chrome.webRequest.onCompleted.removeListener(navigation);
+  chrome.webRequest.onBeforeRedirect.removeListener(redirect);
+  listen();
+}
 function listen() {
   if (!chrome.webRequest) return;
   if (!chrome.webRequest.onCompleted.hasListener(navigation))
@@ -131,7 +137,7 @@ function listen() {
     chrome.webRequest.onBeforeRedirect.addListener(redirect, filter);
 }
 listen();
-chrome.permissions.onAdded.addListener(listen);
+chrome.permissions.onAdded.addListener(refreshListeners);
 chrome.permissions.onRemoved.addListener(
   () =>
     void serialized(async () => {
@@ -154,27 +160,13 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
         throw error;
       }
       await local.set({ enabled: true, queue: [], next: 0 });
-      listen();
+      refreshListeners();
       await sync();
     } else if (msg === "disable" || msg === "unlink") {
       await stop(msg);
     } else await sync();
   })
-    .then(async () => {
-      reply({ ok: true });
-      // Chromium can report granted webRequest listeners without delivering events
-      // until the extension registers them during startup. Preserve pairing and
-      // consent in storage, and restart only after an explicit enable gesture.
-      if (
-        msg === "enable" &&
-        chrome.runtime
-          .getManifest()
-          .optional_permissions?.includes("webRequest") &&
-        (await local.get("enabled")).enabled
-      ) {
-        chrome.runtime.reload();
-      }
-    })
+    .then(() => reply({ ok: true }))
     .catch((e) => reply({ error: String(e) }));
   return true;
 });
