@@ -35,3 +35,12 @@ This app checks link structure only. It cannot establish that a site is safe, ch
 ### Release procedure
 
 The Android workflow produces a debug APK for device testing and an unsigned release AAB. Test sharing, pasting, malformed input, rotation, large text and clearing on Android before release. Confirm the permanent package name io.github.raja2110.nexus before first upload. Sign the AAB with the publisher's upload key using jarsigner and verify the signed bundle. Never commit the key or passwords. Use Play App Signing and the testing track required by the publisher account. Provide actual device screenshots, store artwork, contact information, a public privacy URL and accurate content rating and Data safety declarations. This build has no network permission or third-party SDKs. It collects and shares no data off device.
+
+## Listing materials
+
+- [Privacy policy](https://github.com/raja-2110/NEXUS/blob/blueprint-v1/docs/privacy.md)
+- [Chrome promotional tile](store/chrome-tile.png)
+- [Play icon](store/play-icon.png)
+- [Play feature graphic](store/play-feature.png)
+
+Android screenshots use the debug build with controlled example data. The release build blocks screen capture to protect shared links.
