@@ -328,6 +328,13 @@ async function main() {
       });
   };
   await shot("overview");
+  if (process.env.SHOTS) {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.screenshot({
+      path: path.join(process.env.SHOTS, "store-overview.png"),
+    });
+    await page.setViewportSize({ width: 1330, height: 840 });
+  }
   for (const name of [
     "Live monitor",
     "URL scanner",

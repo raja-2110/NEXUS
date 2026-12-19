@@ -2,6 +2,13 @@
   "name": "NEXUS · Browser intelligence",
   "manifest_version": 3,
   "version": "1.0.0",
+  "description": "Check link origins locally and review optional navigation alerts with the NEXUS desktop companion.",
+  "icons": {
+    "16": "icon16.png",
+    "32": "icon32.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
   "incognito": "not_allowed",
   "minimum_chrome_version": "120",
   "permissions": ["storage", "activeTab", "scripting", "alarms", "webRequest"],

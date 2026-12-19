@@ -27,7 +27,11 @@ function build(host) {
     path.join(outdir, "manifest.json"),
     JSON.stringify(manifest, null, 2),
   );
-  for (const file of ["popup.html", "popup.css"])
+  for (const file of [
+    "popup.html",
+    "popup.css",
+    ...Object.values(require("./manifest.json").icons),
+  ])
     fs.copyFileSync(path.join(__dirname, file), path.join(outdir, file));
   return outdir;
 }

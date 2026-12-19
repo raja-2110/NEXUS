@@ -64,6 +64,10 @@ def package():
                 "popup.css",
                 "popup.js",
                 "worker.js",
+                "icon16.png",
+                "icon32.png",
+                "icon48.png",
+                "icon128.png",
             ):
                 z.write(extension / name)
             for lib in ("react", "react-dom", "scheduler", "lucide-react"):
