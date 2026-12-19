@@ -58,6 +58,21 @@ def third(path):
 def main(paths):
     seen = set()
     sources = [sample(read(paths[0]), seen), sample(external(paths[1]), seen)]
+    extra = None
+    if len(paths) > 2:
+        digest = hashlib.sha256(paths[2].read_bytes()).hexdigest()
+        if digest != "8d085ce1fb4e462111e233a6a302970f699264ae129e3f6e5ac0496f5b69ca79":
+            raise ValueError("Unexpected third dataset digest")
+        extra = sample(third(paths[2]), seen)
+    report = fit(sources, extra)
+    if extra is not None:
+        report["third_sha256"] = digest
+        report["pooled"] = fit([*sources, extra], None)
+    print("TRANSFER " + json.dumps(report))
+    Path("transfer.json").write_text(json.dumps(report, indent=2))
+
+
+def fit(sources, extra):
     train = [(h, y) for rows in sources for h, y, b in rows if b < 70]
     val = [(h, y) for rows in sources for h, y, b in rows if 70 <= b < 85]
     vec = HashingVectorizer(
@@ -103,16 +118,15 @@ def main(paths):
         return result
 
     report = {"train": len(train), "validation": len(val)}
-    for name, rows in zip(("uci", "regression"), sources):
+    for name, rows in zip(("uci", "regression", "third"), sources):
         report[name] = measure([(h, y) for h, y, b in rows if b >= 85])
-    if len(paths) > 2:
-        report["third_sha256"] = hashlib.sha256(paths[2].read_bytes()).hexdigest()
-        report["third"] = measure([(h, y) for h, y, _ in sample(third(paths[2]), seen)])
-    report["eligible"] = all(
+    if extra is not None:
+        report["third"] = measure([(h, y) for h, y, _ in extra])
+    report["independent_source"] = extra is not None
+    report["eligible"] = extra is not None and all(
         report.get(k, {}).get("passes", False) for k in ("uci", "regression", "third")
     )
-    print("TRANSFER " + json.dumps(report))
-    Path("transfer.json").write_text(json.dumps(report, indent=2))
+    return report
 
 
 if __name__ == "__main__":
