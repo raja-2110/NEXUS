@@ -95,24 +95,44 @@ async function main() {
     fs.writeFileSync(file, JSON.stringify(manifest));
     dist = fixture;
   }
-  context = await chromium.launchPersistentContext(path.join(tmp, "profile"), {
-    headless: !native,
-    ignoreDefaultArgs: ["--disable-extensions"],
-    channel: "chromium",
-    executablePath: process.env.CHROMIUM,
-    viewport: native ? null : { width: 1330, height: 840 },
-    args: ui
-      ? []
-      : [
-          ...(native ? [] : ["--disable-extensions-except=" + dist]),
-          "--load-extension=" + dist,
-          ...(native ? ["--window-size=1330,840", "--disable-gpu"] : []),
-        ],
-  });
-  const sw = ui
-    ? null
-    : context.serviceWorkers()[0] ||
-      (await context.waitForEvent("serviceworker", { timeout: 9000 }));
+  const launch = (profile) =>
+    chromium.launchPersistentContext(path.join(tmp, profile), {
+      headless: !native,
+      ignoreDefaultArgs: ["--disable-extensions"],
+      channel: "chromium",
+      executablePath: process.env.CHROMIUM,
+      viewport: native ? null : { width: 1330, height: 840 },
+      args: ui
+        ? []
+        : [
+            ...(native ? [] : ["--disable-extensions-except=" + dist]),
+            "--load-extension=" + dist,
+            ...(native ? ["--window-size=1330,840", "--disable-gpu"] : []),
+          ],
+    });
+  context = await launch("profile");
+  const worker = () =>
+    context
+      .serviceWorkers()
+      .find((w) => w.url().startsWith("chrome-extension://")) ||
+    context.waitForEvent("serviceworker", {
+      predicate: (w) => w.url().startsWith("chrome-extension://"),
+      timeout: 20000,
+    });
+  let sw;
+  if (!ui) {
+    try {
+      sw = await worker();
+    } catch (error) {
+      if (error.name !== "TimeoutError") throw error;
+      console.warn(
+        "No extension worker on initial Chromium startup. Retrying with a clean profile.",
+      );
+      await context.close();
+      context = await launch("retry-profile");
+      sw = await worker();
+    }
+  }
   if (process.argv.includes("--check-defaults")) {
     const defaults = await sw.evaluate(async () => {
       const { permissions, origins } = await chrome.permissions.getAll();
