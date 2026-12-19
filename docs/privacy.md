@@ -18,4 +18,4 @@ The local workspace stores registration details, a password hash, device records
 
 NEXUS does not sell browsing data or use it for advertising. Use of information received from Google APIs adheres to the Chrome Web Store User Data Policy, including its Limited Use requirements.
 
-For privacy questions use the developer contact on the relevant store listing. Do not include private URLs, tokens or browsing history.
+For privacy questions email rajasethupathyka@gmail.com. Do not include private URLs, tokens or browsing history.

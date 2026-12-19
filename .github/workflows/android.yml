@@ -35,3 +35,19 @@ jobs:
           name: Nexus-Android-debug
           path: apps/android/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+      - name: Enable hardware acceleration on the disposable runner
+        run: |
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+      - name: Verify Android sharing and capture store screenshots
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_6
+          script: bash apps/android/smoke.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nexus-Android-screenshots
+          path: apps/android/screenshots/*.png
+          if-no-files-found: error

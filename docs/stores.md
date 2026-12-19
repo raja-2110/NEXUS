@@ -1,5 +1,7 @@
 # NEXUS store submission notes
 
+Public support contact — rajasethupathyka@gmail.com
+
 ## Chrome Web Store
 
 **NEXUS · Browser intelligence**
