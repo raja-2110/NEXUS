@@ -23,3 +23,9 @@ backend/wheelhouse/*.whl
 *.dump
 
 dist-hosted/
+
+apps/android/build/
+apps/android/.gradle/
+local.properties
+*.jks
+*.keystore
