@@ -697,3 +697,61 @@ def test_browser_origins(client):
     ):
         assert client.get("health", headers={"origin": value}).is_success
     assert client.get("health", headers={"content-length": "bad"}).status_code == 400
+
+
+def test_phishing_advisory(client, monkeypatch):
+    import time
+    from . import phishing
+
+    calls = []
+
+    async def load():
+        calls.append(True)
+        return {"a.example.org"}, "fixture", time.time() + 120
+
+    monkeypatch.setattr(phishing, "download", load)
+    monkeypatch.setattr(phishing.advisory, "expires", 0)
+    for key, value in (("retry", 0), ("entries", set()), ("version", "")):
+        monkeypatch.setattr(phishing.advisory, key, value)
+    user = register(client, "phishing")
+    body = {"url": "https://a.example.org", "sources": ["phishing"]}
+    assert client.post("assessments", headers=user, json=body).status_code == 403
+    assert not calls
+    client.patch(
+        "preferences", headers=user, json=dict(days=7, network=True, muted=False)
+    )
+    for host, expected in [
+        ("a.example.org", "match"),
+        ("b.a.example.org", "no_match"),
+        ("example.org", "no_match"),
+    ]:
+        rid = client.post(
+            "assessments", headers=user, json=dict(body, url="https://" + host)
+        ).json()["id"]
+        for _ in range(50):
+            item = client.get("assessments/" + rid, headers=user).json()
+            if item["facts"]["phishing"]["status"] != "pending":
+                break
+            time.sleep(0.1)
+        assert item["facts"]["phishing"]["status"] == expected
+        assert not item["alert"] and item["score"] == 0
+        response = client.post(
+            "copilot/query", headers=user, json={"ids": [rid], "question": "why"}
+        ).json()
+        assert ("lists this exact hostname" in response["answer"]) == (
+            expected == "match"
+        )
+    assert len(calls) == 1
+
+
+def test_stale_phishing_data():
+    import asyncio, time
+    from .phishing import Advisory, parse
+
+    with pytest.raises(ValueError):
+        parse(b"example.org")
+    feed = Advisory()
+    feed.entries = {"example.org"}
+    feed.version = "old"
+    feed.retry = time.time() + 60
+    assert asyncio.run(feed.lookup("example.org"))[0] == "stale"

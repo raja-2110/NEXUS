@@ -15,6 +15,7 @@ import httpx
 import idna
 import tldextract
 from .reputation import feed
+from .phishing import advisory
 
 suffix = tldextract.TLDExtract(cache_dir=None, suffix_list_urls=())
 POLICY = "local-1"
@@ -152,6 +153,8 @@ async def lookup(target, source):
         )
     ):
         return "blocked", "Public domain required", 0
+    if source == "phishing":
+        return await advisory.lookup(host)
     if source == "reputation":
         return await feed.lookup(host, domain)
     if source == "rdap":
@@ -177,7 +180,9 @@ async def lookup(target, source):
 
 async def check(target, source):
     try:
-        status, detail, ttl = await asyncio.wait_for(lookup(target, source), 5)
+        status, detail, ttl = await asyncio.wait_for(
+            lookup(target, source), 15 if source == "phishing" else 5
+        )
     except PermissionError:
         status, detail, ttl = "blocked", "Non-public or empty resolution", 0
     except ssl.SSLCertVerificationError as error:

@@ -6,7 +6,7 @@ import re
 import time
 import httpx
 
-SOURCES = ("dns", "tls", "rdap", "reputation")
+SOURCES = ("dns", "tls", "rdap", "reputation", "phishing")
 UNSUPPORTED = (
     "I can only explain risk, evidence, redirects, recent activity and next steps."
 )
@@ -147,6 +147,10 @@ def answer(items, question, total=None, external=False):
             ):
                 lines.append(
                     f"[{n}] {name.upper()} is {status}. Current evidence is incomplete."
+                )
+            if name == "phishing" and status == "match":
+                lines.append(
+                    f"[{n}] Phishing.Database lists this exact hostname. Avoid entering information. This advisory does not change the score."
                 )
             if status == "no_match":
                 lines.append(

@@ -19,3 +19,5 @@ The local workspace stores registration details, a password hash, device records
 NEXUS does not sell browsing data or use it for advertising. Use of information received from Google APIs adheres to the Chrome Web Store User Data Policy, including its Limited Use requirements.
 
 For privacy questions email rajasethupathyka@gmail.com. Do not include private URLs, tokens or browsing history.
+
+If you separately request reputation or phishing checks in the desktop dashboard, the server retrieves public lists from GitHub. GitHub receives normal request metadata including the server IP address. The submitted hostname is compared on the server and is not sent to GitHub by these checks. The advisory result follows the assessment retention setting.

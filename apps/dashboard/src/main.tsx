@@ -705,24 +705,28 @@ function App() {
                         Selected checks disclose the hostname to DNS and the TLS
                         endpoint or the registered domain to RDAP. Reputation
                         downloads HaGeZi TIF Mini from GitHub and checks the
-                        hostname on the server.
+                        hostname on the server. Phishing downloads the
+                        Phishing.Database list from GitHub for an exact hostname
+                        advisory. Neither list receives your URL.
                       </p>
-                      {["dns", "tls", "rdap", "reputation"].map((s) => (
-                        <label key={s}>
-                          <input
-                            type="checkbox"
-                            checked={sources.includes(s)}
-                            onChange={() =>
-                              setSources(
-                                sources.includes(s)
-                                  ? sources.filter((x) => x !== s)
-                                  : [...sources, s],
-                              )
-                            }
-                          />
-                          {s.toUpperCase()}
-                        </label>
-                      ))}
+                      {["dns", "tls", "rdap", "reputation", "phishing"].map(
+                        (s) => (
+                          <label key={s}>
+                            <input
+                              type="checkbox"
+                              checked={sources.includes(s)}
+                              onChange={() =>
+                                setSources(
+                                  sources.includes(s)
+                                    ? sources.filter((x) => x !== s)
+                                    : [...sources, s],
+                                )
+                              }
+                            />
+                            {s.toUpperCase()}
+                          </label>
+                        ),
+                      )}
                     </>
                   ) : (
                     <button onClick={() => go(7)}>
@@ -1025,8 +1029,8 @@ function App() {
                         checked={!!prefs.network}
                         onChange={(e) => save({ network: e.target.checked })}
                       />
-                      Allow optional DNS, TLS, RDAP and reputation checks per
-                      scan
+                      Allow optional DNS, TLS, RDAP, reputation and phishing
+                      checks per scan
                     </label>
                     <label>
                       <input
@@ -1141,6 +1145,30 @@ function App() {
               </strong>
               Coverage {selected.coverage}
             </div>
+            {selected.facts.phishing?.status === "match" && (
+              <p role="alert">
+                <strong>Phishing.Database lists this host.</strong> Avoid
+                entering information. This advisory is separate from the score.
+              </p>
+            )}
+            {Object.keys(selected.facts).length === 0 ? (
+              <p>Structure only. No network evidence was requested.</p>
+            ) : (
+              Object.values(selected.facts).some((f) =>
+                [
+                  "pending",
+                  "stale",
+                  "unavailable",
+                  "blocked",
+                  "disabled",
+                  "unsupported",
+                ].includes(f.status),
+              ) && (
+                <p>
+                  Evidence incomplete. Review the status of each check below.
+                </p>
+              )
+            )}
             <h3>Risk factors</h3>
             {selected.reasons.length ? (
               selected.reasons.map((r) => (
@@ -1152,7 +1180,7 @@ function App() {
             ) : (
               <p>No scored indicators.</p>
             )}
-            {["dns", "tls", "rdap", "reputation"].map((s) => {
+            {["dns", "tls", "rdap", "reputation", "phishing"].map((s) => {
               const f = selected.facts[s];
               return (
                 <div className="line" key={s}>

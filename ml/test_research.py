@@ -86,3 +86,20 @@ def test_host_split():
     ]
     assert [x[:2] for x in sample(rows, seen)] == [("b.example.org", 1)]
     assert sample([{"URL": "https://new.example.org", "label": "1"}], seen) == []
+
+
+def test_advisory_scope_and_threshold():
+    from .ensemble import cutoff
+    from .feed_comparison import compare
+
+    counts = compare(
+        {"a.example.org": "example.org", "example.net": "example.net"},
+        {"org"},
+        {"example.org", "example.net"},
+    )
+    assert (
+        counts["reputation"] == 0
+        and counts["phishing"] == 1
+        and counts["additional"] == 1
+    )
+    assert cutoff([0, 1, 0, 1], [0.1, 0.7, 0.8, 0.9]) == 0.9

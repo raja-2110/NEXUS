@@ -14,6 +14,6 @@ async def run():
         print(source, result["observed"], result["status"], result["detail"])
 
 
-SOURCES = ("dns", "tls", "rdap", "reputation")
+SOURCES = ("dns", "tls", "rdap", "reputation", "phishing")
 if __name__ == "__main__":
     asyncio.run(run())

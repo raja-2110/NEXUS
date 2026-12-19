@@ -99,3 +99,7 @@ In **Settings**, choose **Clear history and unlink browsers** and confirm. This 
 Open an assessment and rate its score. Select the same rating again to clear it. Ratings are account-private, included in history exports and deleted with their assessments. A changed score resets its rating. Ratings do not train a model or change scores.
 
 Run `python -m apps.api.check_ai` in the API environment to check optional provider settings offline. Exit code 2 indicates a disabled or missing configuration. With provider access configured, adding `--live` makes one potentially billable OpenAI request using synthetic evidence only. Exit code 1 indicates a failed live check. Local explanations work independently.
+
+### Optional phishing advisory
+
+In Settings enable network checks. In URL scanner select **Phishing** for an exact hostname check against [Phishing.Database](https://github.com/Phishing-Database/Phishing.Database). GitHub receives the workspace IP and requests for public feed metadata and a versioned list. The checked address is never included in those requests. The server caches the list in memory for up to an hour and rejects snapshots older than 48 hours. A match is advisory only. It does not change the numeric score or create an alert. A missing or stale result cannot establish safety. See the [Phase 1 measurements](docs/phase1.md).

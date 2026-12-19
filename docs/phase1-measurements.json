@@ -1,0 +1,110 @@
+{
+  "feed_comparison": {
+    "openphish": {
+      "hosts": 223,
+      "structure": 0,
+      "reputation": 28,
+      "phishing": 1,
+      "any_signal": 28,
+      "additional": 0
+    },
+    "historical_legitimate": {
+      "hosts": 4263,
+      "structure": 0,
+      "reputation": 2,
+      "phishing": 3,
+      "any_signal": 5,
+      "additional": 3
+    },
+    "excluded_invalid": [
+      0,
+      5
+    ],
+    "excluded_shared_domains": 3,
+    "reputation_version": "2026.1219.0741.15",
+    "sha256": [
+      "bcc1c8829e4e90e2b1fb6fc67e70a89621c1ff98f7b93ac78142efa2f20c665b",
+      "a45012250981654326e34547e7affe02c563776f924ff8e15de938334a793cef",
+      "979d6f09a9d5cd770417252fc8a85240843415b17a5539c603e3ed680f62f7d9",
+      "1a67272a416092899cd4a41230edd14563e3cee7a33b98806637020740f3457d"
+    ]
+  },
+  "ensemble": {
+    "train": 5691,
+    "validation": 1317,
+    "test": 1221,
+    "fresh": 185,
+    "rejected": 0,
+    "overlap_removed": 103,
+    "snapshot_sha256": "bcc1c8829e4e90e2b1fb6fc67e70a89621c1ff98f7b93ac78142efa2f20c665b",
+    "linear": {
+      "threshold": 0.7826391992919521,
+      "accuracy": 0.6388206388206388,
+      "balanced_accuracy": 0.630202432410664,
+      "precision": 0.9010416666666666,
+      "recall": 0.2907563025210084,
+      "recall_wilson_95": [
+        0.2557022512900996,
+        0.32849497214928747
+      ],
+      "f1": 0.43964421855146124,
+      "false_positive_rate": 0.03035143769968051,
+      "confusion_tn_fp_fn_tp": [
+        607,
+        19,
+        422,
+        173
+      ],
+      "average_precision": 0.8254130345257608,
+      "roc_auc": 0.8316669798909979,
+      "brier": 0.1685261502671195,
+      "feed_hits": 85
+    },
+    "forest": {
+      "threshold": 0.8596138319329593,
+      "accuracy": 0.5716625716625716,
+      "balanced_accuracy": 0.5606290439498482,
+      "precision": 0.9615384615384616,
+      "recall": 0.12605042016806722,
+      "recall_wilson_95": [
+        0.10175760725259765,
+        0.15514104507883691
+      ],
+      "f1": 0.22288261515601784,
+      "false_positive_rate": 0.004792332268370607,
+      "confusion_tn_fp_fn_tp": [
+        623,
+        3,
+        520,
+        75
+      ],
+      "average_precision": 0.7831754511436769,
+      "roc_auc": 0.789662254678229,
+      "brier": 0.18867585982709792,
+      "feed_hits": 59
+    },
+    "ensemble": {
+      "threshold": 0.7340640332280937,
+      "accuracy": 0.6298116298116299,
+      "balanced_accuracy": 0.620792278572771,
+      "precision": 0.9132947976878613,
+      "recall": 0.26554621848739496,
+      "recall_wilson_95": [
+        0.2316468783526337,
+        0.3024536250192095
+      ],
+      "f1": 0.4114583333333333,
+      "false_positive_rate": 0.023961661341853034,
+      "confusion_tn_fp_fn_tp": [
+        611,
+        15,
+        437,
+        158
+      ],
+      "average_precision": 0.838032242790112,
+      "roc_auc": 0.8400649716755711,
+      "brier": 0.16635911344292317,
+      "feed_hits": 88
+    }
+  }
+}

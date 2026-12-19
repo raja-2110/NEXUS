@@ -645,8 +645,8 @@ def batch(data: Batch, ctx=device):
 
 class Scan(BaseModel):
     url: str = Field(max_length=4096)
-    sources: list[Literal["dns", "tls", "rdap", "reputation"]] = Field(
-        default_factory=list, max_length=4
+    sources: list[Literal["dns", "tls", "rdap", "reputation", "phishing"]] = Field(
+        default_factory=list, max_length=5
     )
 
 
