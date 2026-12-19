@@ -68,7 +68,7 @@ See [verification and release boundaries](docs/validation.md) for tests and know
 
 ## Research and validation
 
-All three research candidates missed the 90% external precision target, including the [host-only forest](docs/compose.md#optional-services). Live predictions are disabled. See [the model card](ml/README.md) for the offline prediction command and [measured results](ml/results.json). The [offline evaluator](ml/README.md) compares deterministic scoring, logistic regression and a random forest on a hash-checked archive. It is isolated from the running app. Reproduce the 100-request local scan benchmark with `python -m scripts.benchmark` in the project environment. GitHub Actions builds both clients on Windows and Ubuntu and uploads the unpacked extension as a workflow artifact.
+Live ML predictions are disabled. The classifiers missed the external detection goals. The [release review](docs/launch-review.md) describes test coverage, remaining approvals and the 98% acceptance criteria. The [model card](ml/README.md) covers offline research and reproduction. Reproduce the 100-request local scan benchmark with `python -m scripts.benchmark` in the project environment. GitHub Actions builds both clients on Windows and Ubuntu and uploads the unpacked extension as a workflow artifact.
 
 ## Domain reputation
 
