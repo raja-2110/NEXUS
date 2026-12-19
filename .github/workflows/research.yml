@@ -27,3 +27,29 @@ jobs:
           path: |
             results.json
             logistic.json
+  transfer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt -r ml/requirements.txt
+      - name: Train and compare on disjoint domains
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+        run: |
+          curl -fsSL --retry 2 --max-time 90 https://archive.ics.uci.edu/static/public/967/phiusiil+phishing+url+dataset.zip -o /tmp/uci.zip
+          curl -fsSL --retry 2 --max-time 90 https://raw.githubusercontent.com/frangelbarrera/phishing-detection-rnn-cnn/main/dataset_phishing.csv -o /tmp/external.csv
+          extra=()
+          if curl -fsSL --max-time 90 --max-filesize 50000000 https://www.kaggle.com/api/v1/datasets/download/sid321axn/malicious-urls-dataset -o /tmp/third.zip && unzip -Z1 /tmp/third.zip | grep -qx malicious_phish.csv; then
+            extra=(/tmp/third.zip)
+          else
+            echo "::warning::New holdout unavailable. No promotion possible."
+          fi
+          python -m ml.transfer /tmp/uci.zip /tmp/external.csv "${extra[@]}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hostname-evaluation
+          path: transfer.json

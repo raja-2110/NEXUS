@@ -73,3 +73,16 @@ def test_host_features_exclude_transport_path_and_query():
     assert x.shape == (2, len(FEATURES) + len(NAMES))
     assert np.array_equal(x[0, len(FEATURES) :], x[1, len(FEATURES) :])
     assert x[0, len(FEATURES) + NAMES.index("entropy")] > 0
+
+
+def test_host_split():
+    from .transfer import sample
+
+    seen = set()
+    rows = [
+        {"URL": "https://a.example.org/a", "label": "0"},
+        {"URL": "https://a.example.org/b", "label": "1"},
+        {"URL": "https://b.example.org/", "label": "0"},
+    ]
+    assert [x[:2] for x in sample(rows, seen)] == [("b.example.org", 1)]
+    assert sample([{"URL": "https://new.example.org", "label": "1"}], seen) == []
