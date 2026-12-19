@@ -104,6 +104,8 @@ def score(y, p, threshold):
     )
     return dict(
         threshold=float(threshold),
+        accuracy=metrics.accuracy_score(y, pred),
+        balanced_accuracy=metrics.balanced_accuracy_score(y, pred),
         precision=metrics.precision_score(y, pred, zero_division=0),
         recall=recall,
         recall_wilson_95=[mid - width, mid + width],

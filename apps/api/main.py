@@ -178,7 +178,13 @@ def present(row):
     return {
         **item,
         "severity": severity(item["score"]),
-        "policy": "local-1+reputation-1" if "reputation" in facts else POLICY,
+        "policy": POLICY
+        + (
+            "+embedded-1"
+            if any(r["code"] == "embedded_domain" for r in item["reasons"])
+            else ""
+        )
+        + ("+reputation-1" if "reputation" in facts else ""),
         "coverage": f"{completed}/{1 + len(facts)}",
     }
 
@@ -320,14 +326,28 @@ limits = defaultdict(deque)
 latency = deque(maxlen=1000)
 
 
+def browser_origin_allowed(headers, *, socket=False):
+    origin = headers.get("origin")
+    if origin is None:
+        return not (socket and hosting.HOST)
+    if not socket and re.fullmatch(r"chrome-extension://[a-p]{32}", origin):
+        return True
+    if hosting.HOST:
+        return origin == "https://" + hosting.HOST
+    host = headers.get("host", "")
+    return origin in ("http://" + host, "https://" + host)
+
+
 @app.middleware("http")
 async def security(request: Request, call_next):
     start = time.monotonic()
     if request.url.path.startswith("/api/"):
-        if (
-            int(request.headers.get("content-length", "0")) > 131072
-            or "transfer-encoding" in request.headers
-        ):
+        if not browser_origin_allowed(request.headers):
+            return JSONResponse({"detail": "Unexpected browser origin"}, 403)
+        length = request.headers.get("content-length", "0")
+        if not re.fullmatch("[0-9]{1,12}", length):
+            return JSONResponse({"detail": "Invalid body length"}, 400)
+        if int(length) > 131072 or "transfer-encoding" in request.headers:
             return JSONResponse({"detail": "Body too large"}, 413)
         key = (
             "auth"
@@ -920,7 +940,7 @@ def stream_page(token, user, cursor):
 
 @api.websocket("/stream")
 async def stream(ws: WebSocket):
-    if hosting.HOST and ws.headers.get("origin") != "https://" + hosting.HOST:
+    if not browser_origin_allowed(ws.headers, socket=True):
         await ws.close(code=1008)
         return
     await ws.accept()

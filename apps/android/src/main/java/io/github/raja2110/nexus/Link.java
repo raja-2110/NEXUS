@@ -17,6 +17,8 @@ final class Link {
             StringBuilder flags = new StringBuilder();
             if (http) flags.append("• HTTP leaves traffic unencrypted.\n");
             if (uri.getRawUserInfo() != null) flags.append("• Text before @ can disguise the destination.\n");
+            if (host.matches("(?:.*\\.)?(?:google|microsoft|paypal|apple|amazon|github)\\.com\\.[^.]+\\..+"))
+                flags.append("• A familiar name appears before the actual domain. Check the ending carefully.\n");
             if (host.contains(":") || host.matches("[0-9.]+"))
                 flags.append("• Numeric address. Verify who operates it.\n");
             if (("." + host).contains(".xn--"))

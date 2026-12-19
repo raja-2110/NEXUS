@@ -32,17 +32,27 @@ export function quickCheck(raw: string) {
     reasons.push({ text, points });
   }
   if (url.protocol === "http:") flag("Unencrypted HTTP", 10);
-  if (value.split("/")[2].includes("@")) flag("Embedded user information", 15);
+  if (value.split("/")[2].split(/[?#]/)[0].includes("@"))
+    flag("Embedded user information", 15);
   if (host.startsWith("[") || /^\d+(\.\d+){3}$/.test(host))
     flag("Literal IP address", 20);
   else {
+    if (
+      /(?:^|\.)(?:google|microsoft|paypal|apple|amazon|github)\.com\.[^.]+\./.test(
+        host,
+      )
+    )
+      flag("A familiar .com name appears before the actual domain", 50);
     if (host.includes("xn--")) flag("Internationalized domain", 10);
     if (host.split(".").length >= 5) flag("Many subdomains", 10);
     if (/login|verify|secure|wallet|password|account/.test(host))
       flag("Account-related word in hostname", 10);
   }
   if (value.length > 200) flag("Long URL", 10);
-  const score = reasons.reduce((sum, r) => sum + r.points, 0);
+  const score = Math.min(
+    100,
+    reasons.reduce((sum, r) => sum + r.points, 0),
+  );
   return {
     target: url.origin,
     score,

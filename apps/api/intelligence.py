@@ -50,6 +50,15 @@ def analyze(url):
         host = f"[{address}]" if address.version == 6 else str(address)
         add("ip", 20, "Literal IP address")
     else:
+        if re.search(
+            r"(?:^|\.)(?:google|microsoft|paypal|apple|amazon|github)\.com\.[^.]+\.",
+            host,
+        ):
+            add(
+                "embedded_domain",
+                50,
+                "A familiar .com name appears before the actual domain",
+            )
         name = suffix(host).domain
         for brand in BRANDS:
             if name != brand and SequenceMatcher(None, brand, name).ratio() >= 0.8:

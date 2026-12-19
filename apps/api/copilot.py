@@ -11,6 +11,7 @@ UNSUPPORTED = (
     "I can only explain risk, evidence, redirects, recent activity and next steps."
 )
 ADVICE = {
+    "embedded_domain": "The familiar name is a subdomain. Check the destination from right to left and use a trusted bookmark.",
     "http": "Avoid entering personal information over unencrypted HTTP.",
     "ip": "Confirm the IP address with the service owner before using it.",
     "userinfo": "Ignore the text before @ and verify the actual hostname.",
@@ -91,9 +92,10 @@ def prioritize(items, choices):
         follow_redirects=False,
     ) as response:
         response.raise_for_status()
+        deadline = time.monotonic() + 4
         raw = bytearray()
         for chunk in response.iter_raw():
-            if len(raw) + len(chunk) > 16384:
+            if time.monotonic() > deadline or len(raw) + len(chunk) > 16384:
                 raise ValueError()
             raw.extend(chunk)
     code = json.loads(raw)["choices"][0]["message"]["content"].strip()

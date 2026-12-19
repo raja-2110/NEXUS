@@ -26,3 +26,13 @@ it("handles normalized hosts and IPv6", () => {
   expect(quickCheck("https://[::1]").score).toBe(20);
   expect(quickCheck("https://example.org").reasons).toEqual([]);
 });
+it("distinguishes a misleading subdomain from a real brand and ignores query @ signs", () => {
+  expect(
+    quickCheck("https://paypal.com.example.org").score,
+  ).toBeGreaterThanOrEqual(50);
+  expect(
+    quickCheck("https://www.paypal.com?email=user@example.org").score,
+  ).toBe(0);
+  expect(quickCheck("https://notpaypal.com.example.org").score).toBe(0);
+  expect(quickCheck("https://www.google.com.au").score).toBe(0);
+});

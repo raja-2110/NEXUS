@@ -8,6 +8,9 @@ class Check {
         assert Link.inspect("javascript:alert(1)").startsWith("Enter");
         assert Link.inspect("https://xn--bcher-kva.example").contains("international");
         assert Link.inspect("https://example.org:99999").startsWith("Enter");
+        assert Link.inspect("https://google.com.example.org").contains("familiar name");
+        assert !Link.inspect("https://www.google.com").contains("familiar name");
+        assert !Link.inspect("https://www.google.com.au").contains("familiar name");
         assert Link.inspect(null).startsWith("Enter");
     }
 }

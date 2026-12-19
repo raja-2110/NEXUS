@@ -49,3 +49,11 @@ The research workflow also retrains a shallow forest using only host length, dot
 The lexical forest uses 16 host features, including character entropy, digit runs, label lengths and hostname indicators. It excludes scheme, path and query. It uses the original domain split, fits on training data only and selects its threshold on validation data. The previously inspected external dataset is a regression set. Projected precision at 1% prevalence is a sensitivity calculation using the measured true and false positive rates. It assumes those rates transfer and does not establish real-world accuracy. The experiment exports no deployable weights and cannot enable inference. Promotion requires new independent evidence.
 
 [Evaluation run 50021978818](https://github.com/raja-2110/NEXUS/actions/runs/50021978818) produced the checked-in results and logistic artifact. The lexical forest achieved 91.41% precision internally and 67.56% externally, with 1,486 external false positives. All four candidates failed the two-set precision requirement. Live scoring stays deterministic.
+
+### 98% accuracy evaluation
+
+The transfer job trains a separate, offline character classifier on unique hostnames from the two earlier sources. It removes conflicting labels, excludes registrable domains already used by earlier sources, and groups related names into the same train, validation or test split. It chooses a threshold on validation alone to maximize balanced accuracy. These comparisons use different cohorts from the earlier URL-level runs. Never compare their percentages as if the test populations were identical.
+
+The additional [Kaggle dataset](https://www.kaggle.com/datasets/sid321axn/malicious-urls-dataset) uses only phishing and benign rows. Missing schemes are normalized for parsing. No scheme, path or query reaches this model. The report includes the downloaded archive digest. Upstream collection methods, timestamps and class prevalence may differ from deployment. All datasets are treated as inert data. No listed site is contacted.
+
+Each test must independently reach 98% accuracy, balanced accuracy, precision and recall for eligibility. Missing external data fails the gate. No training job modifies production. Any candidate still needs a fresh time-separated evaluation, privacy review, latency measurements and explicit release approval.

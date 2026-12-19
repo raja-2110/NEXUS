@@ -656,3 +656,44 @@ def test_ai_preflight(monkeypatch, capsys):
     assert "sensitive" not in capsys.readouterr().out
     monkeypatch.setattr(check_ai.copilot, "prioritize", lambda *_: "http")
     assert check_ai.main(["--live"]) == 0
+
+
+def test_misleading_domain_advice(client):
+    user = register(client, "domain")
+    for host in (
+        "www.paypal.com",
+        "www.google.com.au",
+        "notpaypal.com.example.org",
+        "example.org?email=u@example.org",
+    ):
+        assert not analyze("https://" + host)[1]
+    item = client.post(
+        "assessments",
+        headers=user,
+        json={"url": "https://paypal.com.example.org/secret"},
+    ).json()
+    assert item["score"] >= 50 and "embedded-1" in item["policy"]
+    answer = client.post(
+        "copilot/query", headers=user, json={"ids": [item["id"]], "question": "why"}
+    ).json()
+    assert answer["citations"] == [item["id"]]
+    assert "trusted bookmark" in answer["answer"] and "secret" not in answer["answer"]
+
+
+def test_browser_origins(client):
+    from starlette.websockets import WebSocketDisconnect
+
+    for value in ("null", "https://other.example.org", "chrome-extension://invalid"):
+        assert client.get("health", headers={"origin": value}).status_code == 403
+        with (
+            pytest.raises(WebSocketDisconnect),
+            client.websocket_connect("/api/v1/stream", headers={"origin": value}),
+        ):
+            pytest.fail("Foreign socket accepted")
+    for value in (
+        "http://testserver",
+        "https://testserver",
+        "chrome-extension://" + "a" * 32,
+    ):
+        assert client.get("health", headers={"origin": value}).is_success
+    assert client.get("health", headers={"content-length": "bad"}).status_code == 400
