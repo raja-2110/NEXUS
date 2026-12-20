@@ -102,6 +102,49 @@ async def resolve(host):
     return ips, min(ttl for _, ttl in results if ttl is not None)
 
 
+def registration_detail(events, now):
+    dates = {"registration": set(), "last changed": set()}
+    for event in events:
+        if not isinstance(event, dict):
+            continue
+        name = event.get("eventAction")
+        if name not in ("registration", "last changed"):
+            continue
+        try:
+            stamp = datetime.fromisoformat(event.get("eventDate"))
+        except (ValueError, TypeError):
+            continue
+        if stamp.tzinfo and stamp <= now:
+            dates[name].add(stamp.astimezone(timezone.utc))
+    details = []
+    for name, values in dates.items():
+        if not values:
+            continue
+        if name == "registration" and len(values) > 1:
+            details.append("Conflicting registration dates. Age unknown")
+            continue
+        stamp = max(values)
+        details.append(f"{name} {stamp.date()}")
+        if name == "registration":
+            details.append(f"Domain age at check: {(now - stamp).days} days")
+    return " · ".join(details) or "Registration dates unavailable"
+
+
+def certificate_detail(cert, now):
+    start = datetime.fromtimestamp(
+        ssl.cert_time_to_seconds(cert["notBefore"]), timezone.utc
+    )
+    end = datetime.fromtimestamp(
+        ssl.cert_time_to_seconds(cert["notAfter"]), timezone.utc
+    )
+    if not start <= now < end:
+        raise ValueError("Certificate outside validity window")
+    return (
+        f"Chain and hostname verified · Valid from {start.date()} to {end.date()} UTC"
+        f" · {(end - now).days} full days remaining at check. Encryption does not verify site intent."
+    ), int((end - now).total_seconds())
+
+
 async def registry(domain):
     # Only IANA bootstrap origins. Never follow redirects or store registrant fields.
     async with httpx.AsyncClient(timeout=2, trust_env=False) as client:
@@ -124,14 +167,8 @@ async def registry(domain):
                 for url in urls:
                     if url.startswith("https://"):
                         data = await read(url.rstrip("/") + "/domain/" + domain)
-                        return (
-                            ", ".join(
-                                f"{e['eventAction']} {e['eventDate'][:10]}"
-                                for e in data.get("events", [])
-                                if e.get("eventAction")
-                                in ("registration", "last changed")
-                            )
-                            or "Dates withheld"
+                        return registration_detail(
+                            data.get("events", []), datetime.now(timezone.utc)
                         )
     raise ValueError()
 
@@ -169,11 +206,8 @@ async def lookup(target, source):
     )
     try:
         cert = writer.get_extra_info("peercert")
-        return (
-            "success",
-            "Chain and hostname verified · expires " + cert["notAfter"],
-            min(3600, ttl),
-        )
+        detail, remaining = certificate_detail(cert, datetime.now(timezone.utc))
+        return "success", detail, min(3600, ttl, remaining)
     finally:
         writer.close()
 

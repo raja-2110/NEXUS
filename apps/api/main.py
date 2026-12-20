@@ -903,7 +903,7 @@ def copilot(data: Query, ctx=account):
     if data.external and (not data.consent or not assistant.configured()):
         raise HTTPException(403, "External processing unavailable or missing consent")
     if total is None and not re.search(
-        r"\b(risk|riskier|compare|why|explain|checked|checks|evidence|safe|safer|next steps?|signals?|coverage|dns|tls|certificate|rdap|reputation|redirects?|alerts?|score|phishing)\b",
+        r"\b(risk|riskier|compare|why|explain|checked|checks|evidence|safe|safer|next steps?|signals?|coverage|dns|tls|certificate|domain age|how old|registered|registration|rdap|reputation|redirects?|alerts?|score|phishing)\b",
         question,
     ):
         return dict(answer=assistant.UNSUPPORTED, citations=[], mode="local")

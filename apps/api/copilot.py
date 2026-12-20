@@ -156,7 +156,18 @@ def answer(items, question, total=None, external=False):
                 lines.append(
                     f"[{n}] No feed listing was found. This does not establish safety."
                 )
-            if name in question or (name == "tls" and "certificate" in question):
+            age_requested = name == "rdap" and re.search(
+                r"\b(domain age|how old|registered|registration)\b", question
+            )
+            if age_requested and not fact:
+                lines.append(
+                    f"[{n}] Domain age is unknown. Select RDAP on a new scan to request registration dates."
+                )
+            if (
+                name in question
+                or age_requested
+                or (name == "tls" and "certificate" in question)
+            ):
                 if fact.get("detail"):
                     lines.append(
                         f"[{n}] {name.upper()} observation ({fact.get('observed', 'unknown time')}) · {fact['detail'][:250]}"

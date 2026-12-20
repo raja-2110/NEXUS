@@ -796,6 +796,7 @@ function App() {
                           ? [
                               "Explain the risk",
                               "What did TLS and reputation show?",
+                              "How old is this domain?",
                               "What are my next steps?",
                             ]
                           : [

@@ -103,3 +103,18 @@ def test_advisory_scope_and_threshold():
         and counts["additional"] == 1
     )
     assert cutoff([0, 1, 0, 1], [0.1, 0.7, 0.8, 0.9]) == 0.9
+
+
+def test_evidence_context_and_domain_exclusion():
+    from .evidence import context, unseen
+
+    assert context(set()) == [0, 1, -1]
+    assert context({(0, 0)}) == [0, 0, 0]
+    assert context({(3, 0), (4, 1)}) == [0, 1, -1]
+    assert (
+        unseen(
+            {"a.example.org": "example.org", "b.example.org": "example.org"},
+            {"example.org"},
+        )
+        == {}
+    )

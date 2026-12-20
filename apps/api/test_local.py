@@ -755,3 +755,64 @@ def test_stale_phishing_data():
     feed.version = "old"
     feed.retry = time.time() + 60
     assert asyncio.run(feed.lookup("example.org"))[0] == "stale"
+
+
+def test_registration_and_certificate_evidence():
+    from .intelligence import registration_detail, certificate_detail
+
+    now = datetime(2025, 1, 10, 12, tzinfo=UTC)
+
+    def event(value):
+        return {"eventAction": "registration", "eventDate": value}
+
+    assert "unavailable" in registration_detail(
+        [event("invalid"), event("2026-01-01T00:00:00Z"), event("2024-01-01")], now
+    )
+    events = [event("2025-01-01T14:00:00+02:00")]
+    assert "9 days" in registration_detail(events * 2, now)
+    assert "Age unknown" in registration_detail(
+        events + [event("2024-01-01T00:00:00Z")], now
+    )
+    cert = {
+        "notBefore": "Jan  1 00:00:00 2025 GMT",
+        "notAfter": "Jan 11 12:00:21 2025 GMT",
+    }
+    detail, ttl = certificate_detail(cert, now)
+    assert ttl == 86421 and "2025-01-11" in detail
+    with pytest.raises(ValueError):
+        certificate_detail(cert, datetime(2025, 1, 12, tzinfo=UTC))
+
+
+def test_copilot_domain_age(client, monkeypatch):
+    import time
+
+    async def provider(target, source):
+        return dict(
+            status="success",
+            detail="Domain age at check: 25 days",
+            ttl=60,
+            observed=main.utc(),
+        )
+
+    monkeypatch.setattr(main, "check", provider)
+    user = register(client, "age")
+    client.patch(
+        "preferences", headers=user, json=dict(days=1, network=True, muted=False)
+    )
+    for sources in ([], ["rdap"]):
+        rid = client.post(
+            "assessments",
+            headers=user,
+            json={"url": "https://example.org", "sources": sources},
+        ).json()["id"]
+        for _ in range(30):
+            answer = client.post(
+                "copilot/query",
+                headers=user,
+                json={"ids": [rid], "question": "How old is this domain?"},
+            ).json()
+            if "pending" not in answer["answer"]:
+                break
+            time.sleep(0.1)
+        assert answer["citations"] == [rid]
+        assert ("25 days" if sources else "age is unknown") in answer["answer"]
