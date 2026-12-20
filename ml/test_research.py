@@ -118,3 +118,22 @@ def test_evidence_context_and_domain_exclusion():
         )
         == {}
     )
+
+
+def test_path_scope():
+    from .path_study import cohort, path_features
+
+    def row(url, label="1"):
+        return {"URL": url, "label": label}
+
+    a = row("https://a.example.org/check?secret=1")
+    b = row("http://user:password@a.example.org:8080/check#token")
+    x, y, _, domains = cohort([a, b])
+    assert len(x) == 1 and y.tolist() == [0]
+    assert np.array_equal(x, cohort([b])[0])
+    assert path_features("/%6cogin")[11] == 1
+    assert path_features("/catalog")[11] == 0
+    with pytest.raises(ValueError):
+        cohort([a, dict(b, label="0"), a])
+    with pytest.raises(ValueError):
+        cohort([row("https://b.example.org/path")], domains)

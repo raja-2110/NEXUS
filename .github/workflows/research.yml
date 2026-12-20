@@ -49,7 +49,10 @@ jobs:
             echo "::warning::New holdout unavailable. No promotion possible."
           fi
           python -m ml.transfer /tmp/uci.zip /tmp/external.csv "${extra[@]}"
+          python -m ml.path_study /tmp/external.csv "${extra[@]}"
       - uses: actions/upload-artifact@v4
         with:
           name: hostname-evaluation
-          path: transfer.json
+          path: |
+            transfer.json
+            paths.json
