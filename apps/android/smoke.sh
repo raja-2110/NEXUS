@@ -13,6 +13,12 @@ wait_for_text() {
             adb shell cat "$file" | grep -Fq "$1"; then
             return 0
         fi
+        # Only recover a system launcher hang on this disposable CI emulator.
+        # Never dismiss a crash or ANR belonging to the application under test.
+        if adb shell dumpsys window | grep -F 'mCurrentFocus=' | grep -Fq 'Application Not Responding: com.android.launcher3'; then
+            echo "Closing unresponsive emulator launcher"
+            adb shell am force-stop com.android.launcher3
+        fi
         sleep 1
     done
     echo "Missing $2 screen on emulator" >&2

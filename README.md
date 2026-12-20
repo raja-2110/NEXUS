@@ -105,3 +105,5 @@ Run `python -m apps.api.check_ai` in the API environment to check optional provi
 In Settings enable network checks. In URL scanner select **Phishing** for an exact hostname check against [Phishing.Database](https://github.com/Phishing-Database/Phishing.Database). GitHub receives the workspace IP and requests for public feed metadata and a versioned list. The checked address is never included in those requests. The server caches the list in memory for up to an hour and rejects snapshots older than 48 hours. A match is advisory only. It does not change the numeric score or create an alert. A missing or stale result cannot establish safety. See the [Phase 1 measurements](docs/phase1.md).
 
 See the [Phase 2 domain evidence evaluation](docs/phase2.md) for registration age, certificate validity and model limitations.
+
+[Phase 3 path evaluation](docs/phase3.md) covers the offline comparison and the private destination reminder.
