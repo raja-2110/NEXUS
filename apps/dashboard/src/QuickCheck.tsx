@@ -57,6 +57,13 @@ export function QuickCheck({ back }: { back: () => void }) {
                 {result.score}/100 · {result.severity}
               </span>
             </div>
+            {result.pathAdvisory && (
+              <p role="alert">
+                <strong>Check the destination above.</strong> A familiar domain
+                appears in the path. The link goes to a different host. This
+                notice does not affect the score.
+              </p>
+            )}
             {result.reasons.length ? (
               result.reasons.map((r) => (
                 <div className="line" key={r.text}>
@@ -65,7 +72,7 @@ export function QuickCheck({ back }: { back: () => void }) {
                 </div>
               ))
             ) : (
-              <p>No local indicators matched.</p>
+              <p>No scored indicators matched.</p>
             )}
             <p>
               Limited to URL structure. Domain similarity, reputation, DNS and

@@ -11,6 +11,10 @@ class Check {
         assert Link.inspect("https://google.com.example.org").contains("familiar name");
         assert !Link.inspect("https://www.google.com").contains("familiar name");
         assert !Link.inspect("https://www.google.com.au").contains("familiar name");
+        String path = Link.inspect("https://example.org/paypal%2Ecom/private?token");
+        assert path.contains("in the path") && !path.contains("private") && !path.contains("token");
+        assert !Link.inspect("https://www.paypal.com/paypal.com").contains("in the path");
+        assert !Link.inspect("https://example.org/paypal.com.au").contains("in the path");
         assert Link.inspect(null).startsWith("Enter");
     }
 }

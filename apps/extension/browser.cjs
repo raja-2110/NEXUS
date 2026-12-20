@@ -218,6 +218,15 @@ async function main() {
   await page.getByText("Literal IP address").waitFor();
   assert.equal(await page.getByLabel("Website address").inputValue(), "");
   assert(!(await page.locator("body").innerText()).includes("hidden=true"));
+  await page
+    .getByLabel("Website address")
+    .fill("https://example.org/paypal%2Ecom/private-path?hidden=true");
+  await button(page, "Check URL");
+  await page.getByText(/A familiar domain appears in the path/).waitFor();
+  assert.equal(await page.getByLabel("Website address").inputValue(), "");
+  assert(
+    !/private-path|hidden=true/.test(await page.locator("body").innerText()),
+  );
   assert.deepEqual(outgoing, []);
   await context.setOffline(false);
   page.off("request", recordRequest);

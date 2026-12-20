@@ -27,6 +27,18 @@ export function quickCheck(raw: string) {
           )))
   )
     throw Error("Check the hostname and port.");
+  // Only compare a complete leading domain-like path segment. Never return path text.
+  const path = url.pathname.replace(/%([0-9a-f]{2})/gi, (_, hex) =>
+    String.fromCharCode(parseInt(hex, 16)),
+  );
+  const named =
+    /^\/+((?:www\.)?(?:google|microsoft|paypal|apple|amazon|github)\.com)(?:\/|$)/i
+      .exec(path)?.[1]
+      .toLowerCase()
+      .replace(/^www\./, "");
+  const pathAdvisory = Boolean(
+    named && host !== named && !host.endsWith("." + named),
+  );
   const reasons: { text: string; points: number }[] = [];
   function flag(text: string, points: number) {
     reasons.push({ text, points });
@@ -55,6 +67,7 @@ export function quickCheck(raw: string) {
   );
   return {
     target: url.origin,
+    pathAdvisory,
     score,
     reasons,
     severity:

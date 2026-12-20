@@ -15,6 +15,15 @@ final class Link {
                     || uri.getPort() > 65535 || uri.getPort() == 0) return invalid;
             host = host.toLowerCase(Locale.ROOT);
             StringBuilder flags = new StringBuilder();
+            java.util.regex.Matcher named = java.util.regex.Pattern.compile(
+                "^/+(?:www\\.)?((?:google|microsoft|paypal|apple|amazon|github)\\.com)(?:/|$)",
+                java.util.regex.Pattern.CASE_INSENSITIVE).matcher(uri.getPath());
+            if (named.find()) {
+                String domain = named.group(1).toLowerCase(Locale.ROOT);
+                String destination = host.endsWith(".") ? host.substring(0, host.length()-1) : host;
+                if (!destination.equals(domain) && !destination.endsWith("." + domain))
+                    flags.append("• A familiar domain appears in the path. Check the actual destination above.\n");
+            }
             if (http) flags.append("• HTTP leaves traffic unencrypted.\n");
             if (uri.getRawUserInfo() != null) flags.append("• Text before @ can disguise the destination.\n");
             if (host.matches("(?:.*\\.)?(?:google|microsoft|paypal|apple|amazon|github)\\.com\\.[^.]+\\..+"))
