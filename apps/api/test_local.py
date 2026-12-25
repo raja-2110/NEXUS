@@ -734,7 +734,9 @@ def test_phishing_advisory(client, monkeypatch):
                 break
             time.sleep(0.1)
         assert item["facts"]["phishing"]["status"] == expected
-        assert not item["alert"] and item["score"] == 0
+        assert item["score"] == (75 if expected == "match" else 0)
+        assert item["severity"] == ("Critical" if expected == "match" else "Unverified")
+        assert bool(item["alert"]) == (expected == "match")
         response = client.post(
             "copilot/query", headers=user, json={"ids": [rid], "question": "why"}
         ).json()

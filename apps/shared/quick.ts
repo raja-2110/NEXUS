@@ -77,6 +77,6 @@ export function quickCheck(raw: string) {
           ? "High"
           : score >= 25
             ? "Caution"
-            : "Low",
+            : "Unverified",
   };
 }

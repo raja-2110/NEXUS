@@ -1142,14 +1142,14 @@ function App() {
             {selected.origin && <p>Redirected from {selected.origin}</p>}
             <div className="spread">
               <strong className={"badge " + selected.severity}>
-                {selected.score}/100 · {selected.severity}
+                {selected.severity === "Unverified" ? "Unverified · " + selected.score + " observed points" : selected.score + "/100 · " + selected.severity}
               </strong>
               Coverage {selected.coverage}
             </div>
             {selected.facts.phishing?.status === "match" && (
               <p role="alert">
                 <strong>Phishing.Database lists this host.</strong> Avoid
-                entering information. This advisory is separate from the score.
+                entering information. A fresh listing is strong warning evidence; older assessments may use a different policy.
               </p>
             )}
             {Object.keys(selected.facts).length === 0 ? (

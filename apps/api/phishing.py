@@ -84,7 +84,7 @@ class Advisory:
         if host in self.entries:
             return (
                 "match",
-                f"{NAME} {self.version} matched this exact host at check time. Advisory only, excluded from score.",
+                f"{NAME} {self.version} matched this exact host at check time. Treat as a phishing warning; listings can have false positives.",
                 ttl,
             )
         return (

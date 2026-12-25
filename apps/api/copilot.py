@@ -150,7 +150,7 @@ def answer(items, question, total=None, external=False):
                 )
             if name == "phishing" and status == "match":
                 lines.append(
-                    f"[{n}] Phishing.Database lists this exact hostname. Avoid entering information. This advisory does not change the score."
+                    f"[{n}] Phishing.Database lists this exact hostname. Avoid entering information. A current match is strong warning evidence; a historical assessment may use an older scoring policy."
                 )
             if status == "no_match":
                 lines.append(
