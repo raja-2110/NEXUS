@@ -177,15 +177,20 @@ def present(row):
     )
     return {
         **item,
-        "severity": severity(item["score"]),
+        "severity": ("Unverified" if item["score"] < 25 else severity(item["score"])),
         "policy": POLICY
         + (
             "+embedded-1"
             if any(r["code"] == "embedded_domain" for r in item["reasons"])
             else ""
         )
-        + ("+reputation-1" if "reputation" in facts else ""),
+        + ("+reputation-1" if "reputation" in facts else "")
+        + ("+phishing-2" if any(r["code"] == "phishing_listed" for r in item["reasons"]) else ""),
         "coverage": f"{completed}/{1 + len(facts)}",
+        "reputation_checked": all(
+            facts.get(name, {}).get("status") in ("match", "no_match")
+            for name in ("reputation", "phishing")
+        ),
     }
 
 
@@ -218,7 +223,12 @@ def reusable(row):
         )
         for prior in recent:
             for name, fact in json.loads(prior["facts"]).items():
-                if name in hits or fact["status"] != "success" or not fact.get("ttl"):
+                if name in hits or not fact.get("ttl"):
+                    continue
+                if fact["status"] != "success" and not (
+                    name in ("reputation", "phishing")
+                    and fact["status"] in ("match", "no_match")
+                ):
                     continue
                 if (
                     datetime.fromisoformat(fact["observed"]).timestamp() + fact["ttl"]
@@ -239,6 +249,10 @@ def finish(row, facts):
         if facts.get("reputation", {}).get("status") == "match":
             reasons.append(
                 dict(code="listed", text="Domain listed by HaGeZi TIF Mini", points=70)
+            )
+        if facts.get("phishing", {}).get("status") == "match":
+            reasons.append(
+                dict(code="phishing_listed", text="Exact hostname listed by Phishing.Database", points=75)
             )
         if facts.get("tls", {}).get("status") == "mismatch":
             reasons.append(

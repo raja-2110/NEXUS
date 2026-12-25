@@ -52,3 +52,7 @@ it("warns on leading domain-like paths without retaining path text or changing s
     expect(quickCheck("https://" + safe).pathAdvisory).toBe(false);
   }
 });
+
+it("does not label an offline zero-indicator check as safe or low risk", () => {
+  expect(quickCheck("https://example.org").severity).toBe("Unverified");
+});

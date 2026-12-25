@@ -734,7 +734,9 @@ def test_phishing_advisory(client, monkeypatch):
                 break
             time.sleep(0.1)
         assert item["facts"]["phishing"]["status"] == expected
-        assert not item["alert"] and item["score"] == 0
+        assert item["score"] == (75 if expected == "match" else 0)
+        assert item["severity"] == ("Critical" if expected == "match" else "Unverified")
+        assert bool(item["alert"]) == (expected == "match")
         response = client.post(
             "copilot/query", headers=user, json={"ids": [rid], "question": "why"}
         ).json()
@@ -816,3 +818,39 @@ def test_copilot_domain_age(client, monkeypatch):
             time.sleep(0.1)
         assert answer["citations"] == [rid]
         assert ("25 days" if sources else "age is unknown") in answer["answer"]
+
+
+def test_dns_partial_family_and_private_address(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+    from . import intelligence
+
+    class Answer(list):
+        rrset = SimpleNamespace(ttl=60)
+
+    async def public_answer(host, kind, **kwargs):
+        if kind == "AAAA":
+            raise intelligence.dns.exception.Timeout()
+        return Answer([SimpleNamespace(address="93.184.216.34")])
+
+    monkeypatch.setattr(intelligence.dns.asyncresolver, "resolve", public_answer)
+    assert asyncio.run(intelligence.resolve("example.org")) == (["93.184.216.34"], 60)
+
+    async def mixed_answer(host, kind, **kwargs):
+        return Answer([SimpleNamespace(address="93.184.216.34" if kind == "A" else "::1")])
+
+    monkeypatch.setattr(intelligence.dns.asyncresolver, "resolve", mixed_answer)
+    with pytest.raises(PermissionError):
+        asyncio.run(intelligence.resolve("example.org"))
+
+
+def test_reputation_cache_retains_original_expiry(client):
+    import json
+    register(client, "cachefeed")
+    with main.database() as db:
+        old = main.add(db, 1, "https://example.org")
+        new = main.add(db, 1, "https://example.org")
+        fact = dict(status="match", observed=main.utc(), ttl=300, detail="fixture")
+        db.execute("UPDATE records SET facts=? WHERE id=?", (json.dumps({"phishing": fact}), old))
+        row = db.execute("SELECT * FROM records WHERE id=?", (new,)).fetchone()
+    assert main.reusable(row)["phishing"] == {**fact, "cached": True}

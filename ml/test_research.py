@@ -137,3 +137,9 @@ def test_path_scope():
         cohort([a, dict(b, label="0"), a])
     with pytest.raises(ValueError):
         cohort([row("https://b.example.org/path")], domains)
+
+
+def test_offline_model_cannot_promote_itself():
+    from apps.api.intelligence import analyze
+    _, reasons = analyze("https://example.org")
+    assert reasons == []  # Research artifacts must not alter the local engine.
