@@ -88,18 +88,28 @@ def severity(score):
 async def resolve(host):
     async def query(kind):
         answer = await dns.asyncresolver.resolve(
-            host + ".", kind, search=False, lifetime=2, raise_on_no_answer=False
+            host + ".", kind, search=False, lifetime=4, raise_on_no_answer=False
         )
         return ([r.address for r in answer], answer.rrset.ttl if answer.rrset else None)
 
-    results = await asyncio.gather(query("A"), query("AAAA"))
-    ips = [ip for addresses, _ in results for ip in addresses]
-    if not ips or any(
-        not ipaddress.ip_address(ip).is_global or ipaddress.ip_address(ip).is_multicast
-        for ip in ips
-    ):
+    results = await asyncio.gather(query("A"), query("AAAA"), return_exceptions=True)
+    # A failed address family must not erase a valid public answer from the other.
+    # NXDOMAIN is a host-wide negative result; do not ignore it.
+    for result in results:
+        if isinstance(result, dns.resolver.NXDOMAIN):
+            raise result
+        if isinstance(result, BaseException) and not isinstance(result, (dns.exception.Timeout, dns.resolver.NoNameservers)):
+            raise result
+    valid = [result for result in results if not isinstance(result, BaseException)]
+    ips = [ip for addresses, _ in valid for ip in addresses]
+    if any(not ipaddress.ip_address(ip).is_global or ipaddress.ip_address(ip).is_multicast for ip in ips):
         raise PermissionError()
-    return ips, min(ttl for _, ttl in results if ttl is not None)
+    if not ips:
+        for result in results:
+            if isinstance(result, BaseException):
+                raise result
+        raise PermissionError()
+    return ips, min(ttl for _, ttl in valid if ttl is not None)
 
 
 def registration_detail(events, now):
@@ -201,9 +211,22 @@ async def lookup(target, source):
     ips, ttl = await resolve(host)
     if source == "dns":
         return "success", f"{', '.join(ips[:6])} · TTL {ttl}s", ttl
-    _, writer = await asyncio.open_connection(
-        ips[0], 443, ssl=ssl.create_default_context(), server_hostname=host
-    )
+    # Try a bounded number of validated addresses; never re-resolve the target.
+    context = ssl.create_default_context()
+    last_error = None
+    for ip in ips[:4]:
+        try:
+            _, writer = await asyncio.wait_for(
+                asyncio.open_connection(ip, 443, ssl=context, server_hostname=host),
+                timeout=2.5,
+            )
+            break
+        except ssl.SSLCertVerificationError:
+            raise
+        except (OSError, TimeoutError) as error:
+            last_error = error
+    else:
+        raise last_error or ConnectionError("No reachable address")
     try:
         cert = writer.get_extra_info("peercert")
         detail, remaining = certificate_detail(cert, datetime.now(timezone.utc))
@@ -215,7 +238,7 @@ async def lookup(target, source):
 async def check(target, source):
     try:
         status, detail, ttl = await asyncio.wait_for(
-            lookup(target, source), 15 if source == "phishing" else 5
+            lookup(target, source), 15 if source in ("phishing", "tls") else 7
         )
     except PermissionError:
         status, detail, ttl = "blocked", "Non-public or empty resolution", 0
