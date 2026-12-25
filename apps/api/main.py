@@ -187,6 +187,10 @@ def present(row):
         + ("+reputation-1" if "reputation" in facts else "")
         + ("+phishing-2" if any(r["code"] == "phishing_listed" for r in item["reasons"]) else ""),
         "coverage": f"{completed}/{1 + len(facts)}",
+        "reputation_checked": all(
+            facts.get(name, {}).get("status") in ("match", "no_match")
+            for name in ("reputation", "phishing")
+        ),
     }
 
 
@@ -219,7 +223,12 @@ def reusable(row):
         )
         for prior in recent:
             for name, fact in json.loads(prior["facts"]).items():
-                if name in hits or fact["status"] != "success" or not fact.get("ttl"):
+                if name in hits or not fact.get("ttl"):
+                    continue
+                if fact["status"] != "success" and not (
+                    name in ("reputation", "phishing")
+                    and fact["status"] in ("match", "no_match")
+                ):
                     continue
                 if (
                     datetime.fromisoformat(fact["observed"]).timestamp() + fact["ttl"]

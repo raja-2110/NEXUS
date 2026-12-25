@@ -314,7 +314,7 @@ function App() {
       mode: string;
     }>(),
     [ids, setIds] = useState<string[]>([]),
-    [sources, setSources] = useState<string[]>([]);
+    [sources, setSources] = useState<string[]>(["reputation", "phishing"]);
   const [question, setQuestion] = useState("");
   const [available, setAvailable] = useState(false);
   const [consent, setConsent] = useState(false);
@@ -349,7 +349,6 @@ function App() {
     setSelected(undefined);
     setCode("");
     setAnswer(undefined);
-    setSources([]);
   }
   useEffect(() => {
     const route = () => {
@@ -481,13 +480,14 @@ function App() {
         await api("preferences", "PATCH", { ...prefs, ...fields }),
       );
       if (fields.network === false) setSources([]);
+      if (fields.network === true) setSources(["reputation", "phishing"]);
     });
   }
   function scan(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const url = new FormData(e.currentTarget).get("url");
     run(async () => {
-      setSelected(await api("assessments", "POST", { url, sources }));
+      setSelected(await api("assessments", "POST", { url, sources: prefs?.network ? sources : [] }));
     });
   }
   const scanner = (
@@ -707,7 +707,7 @@ function App() {
                         downloads HaGeZi TIF Mini from GitHub and checks the
                         hostname on the server. Phishing downloads the
                         Phishing.Database list from GitHub for an exact hostname
-                        advisory. Neither list receives your URL.
+                        advisory. Neither list receives your URL. Both lists are selected by default when network checks are enabled; you can deselect them before scanning.
                       </p>
                       {["dns", "tls", "rdap", "reputation", "phishing"].map(
                         (s) => (

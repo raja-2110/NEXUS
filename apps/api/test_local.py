@@ -842,3 +842,15 @@ def test_dns_partial_family_and_private_address(monkeypatch):
     monkeypatch.setattr(intelligence.dns.asyncresolver, "resolve", mixed_answer)
     with pytest.raises(PermissionError):
         asyncio.run(intelligence.resolve("example.org"))
+
+
+def test_reputation_cache_retains_original_expiry(client):
+    import json
+    register(client, "cachefeed")
+    with main.database() as db:
+        old = main.add(db, 1, "https://example.org")
+        new = main.add(db, 1, "https://example.org")
+        fact = dict(status="match", observed=main.utc(), ttl=300, detail="fixture")
+        db.execute("UPDATE records SET facts=? WHERE id=?", (json.dumps({"phishing": fact}), old))
+        row = db.execute("SELECT * FROM records WHERE id=?", (new,)).fetchone()
+    assert main.reusable(row)["phishing"] == {**fact, "cached": True}
